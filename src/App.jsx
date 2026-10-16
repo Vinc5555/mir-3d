@@ -1,8 +1,21 @@
+// =============================================================================
+// App.jsx – Hauptkomponente der Website
+//
+// Aufbau: Die Seite ist eine feste "Bühne" in Fenstergröße. Es wird nie
+// wirklich nach unten gescrollt – stattdessen merkt sich die App, welcher
+// Abschnitt gerade aktiv ist (index), und zeigt dessen Inhalte an.
+// Welche Abschnitte es gibt, steht in sections.js.
+// =============================================================================
+
 import './App.css'
 import ModelView from './ModelView.jsx'
 import { sections } from './sections.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 
+// -----------------------------------------------------------------------------
+// Titel "Mehrsinnlicher Interaktions Raum" mit hervorgehobenen Anfangsbuchstaben.
+// Die <b>-Tags werden in App.css orange und größer dargestellt.
+// -----------------------------------------------------------------------------
 function BrandTitle() {
   return (
     <h1 className="brand-title">
@@ -13,6 +26,15 @@ function BrandTitle() {
   )
 }
 
+// -----------------------------------------------------------------------------
+// Maus-Symbol mit zwei Pfeilen nach unten – Hinweis auf der Startseite,
+// dass man scrollen soll. Als SVG direkt im Code gezeichnet:
+//   rect     = Umriss der Maus
+//   line     = Mausrad
+//   polyline = die beiden Pfeile (Chevrons) darunter
+// "currentColor" übernimmt die Textfarbe aus dem CSS.
+// aria-hidden: Screenreader überspringen das rein dekorative Element.
+// -----------------------------------------------------------------------------
 function ScrollHint() {
   return (
     <div className="scroll-hint" aria-hidden="true">
@@ -27,6 +49,15 @@ function ScrollHint() {
   )
 }
 
+// -----------------------------------------------------------------------------
+// Inhalt eines Abschnitts – je nach Layout etwas anderes:
+//   'text'  → Fließtext mit orangem Label ("Kurzbeschreibung – ...")
+//   'info'  → graue Info-Box mit mehreren Absätzen
+//   sonst   → (Startseite) nur der Scroll-Hinweis
+//
+// { section } in den Klammern ist "Destructuring": Die Komponente bekommt
+// ein Objekt mit Eigenschaften (props) und wir holen uns direkt section heraus.
+// -----------------------------------------------------------------------------
 function SectionContent({ section }) {
   if (section.layout === 'text') {
     return (
@@ -40,6 +71,8 @@ function SectionContent({ section }) {
     return (
       <aside className="info-box">
         <h2>Info</h2>
+        {/* .map() erzeugt für jeden Eintrag im info-Array einen eigenen Absatz.
+            React braucht dabei einen eindeutigen "key" pro Element. */}
         {section.info.map((line, i) => (
           <p key={i}>{line}</p>
         ))}
@@ -50,36 +83,60 @@ function SectionContent({ section }) {
   return <ScrollHint />
 }
 
+// -----------------------------------------------------------------------------
+// Hauptkomponente – wird in main.jsx in die Seite eingehängt.
+// -----------------------------------------------------------------------------
 export default function App() {
-  const { index, goTo } = useSectionNavigation(sections.length)
+  // index = Nummer des aktiven Abschnitts (0 = Startseite).
+  // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und
+  // ändert index entsprechend. Bei jeder Änderung zeichnet React neu.
+  const { index } = useSectionNavigation(sections.length)
+
+  // Das Daten-Objekt des aktiven Abschnitts aus sections.js
   const section = sections[index]
 
   return (
+    // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
+    // wo das Modell steht und wie die Inhalte angeordnet sind.
+    // Wechselt die Klasse, sorgen CSS-Transitions für die weiche Bewegung.
     <main className={`stage layout-${section.layout}`}>
+
+      {/* 3D-Modell – liegt im Hintergrund (z-index 0) und bleibt die ganze
+          Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird. */}
       <div className="model-area">
         <ModelView />
       </div>
 
-      {/* key sorgt dafür, dass die Einblend-Animation bei jedem Wechsel neu startet */}
+      {/* Überschrift.
+          key: Ändert sich der key, baut React das Element komplett neu – dadurch
+          startet die Einblend-Animation aus dem CSS erneut. Startseite und
+          Kurzbeschreibung haben beide key 'brand', daher bleibt der Titel
+          dort einfach stehen, statt neu einzublenden.
+          ?? bedeutet: "nimm section.title, und falls es keinen gibt, 'brand'". */}
       <header className="stage-title" key={section.title ?? 'brand'}>
         {section.title ? <h1 className="section-title">{section.title}</h1> : <BrandTitle />}
       </header>
 
+      {/* Inhalt (Text / Info-Box / Scroll-Hinweis) – key = id des Abschnitts,
+          damit bei jedem Wechsel die Animation neu startet. */}
       <div className="stage-content" key={section.id}>
         <SectionContent section={section} />
       </div>
 
-      <nav className="section-dots" aria-label="Abschnitte">
-        {sections.map((s, i) => (
-          <button
-            key={s.id}
-            className={i === index ? 'active' : ''}
-            aria-label={s.title ?? s.label ?? 'Start'}
-            aria-current={i === index}
-            onClick={() => goTo(i)}
-          />
-        ))}
-      </nav>
+      {/* Senkrechte Fortschrittsleiste am rechten Rand.
+          Die Füllhöhe wird in Prozent berechnet:
+          erster Abschnitt = 0 %, letzter Abschnitt = 100 %.
+          role/aria-*: teilt Screenreadern mit, dass das ein Fortschrittsbalken ist. */}
+      <div
+        className="progress"
+        role="progressbar"
+        aria-label="Fortschritt"
+        aria-valuemin={1}
+        aria-valuemax={sections.length}
+        aria-valuenow={index + 1}
+      >
+        <div className="progress-fill" style={{ height: `${(index / (sections.length - 1)) * 100}%` }} />
+      </div>
     </main>
   )
 }
