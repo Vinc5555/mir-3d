@@ -14,15 +14,17 @@
 .model-area {
   position: absolute;
   z-index: 0;
-  top: 20vh;
-  bottom: 6vh;
+  top: 17vh; /* knapp unter dem Titel */
+  bottom: 2vh;
   left: 15%;
   right: 15%;
   transition: transform 1.2s cubic-bezier(0.65, 0, 0.35, 1);
 }
 
+/* nur verschieben, nicht skalieren: Die Modellgröße wird in ModelView.jsx
+   exakt auf die Fläche berechnet (scale würde diese Messung verfälschen) */
 .layout-text .model-area {
-  transform: translateX(22vw) scale(0.9);
+  transform: translateX(22vw);
 }
 
 .layout-info .model-area {

@@ -11,11 +11,19 @@
 //              'intro' – nur Titel + Modell mittig
 //              'text'  – Fließtext links, Modell rechts
 //              'info'  – Info-Box links, Modell mittig/rechts
+//   rotate – true: Modell dreht sich langsam um sich selbst (Standard: false)
+//   view   – Kamera-Ansicht (siehe VIEWS in ModelView.jsx): 'default' (schräg
+//            von oben, Standard) oder 'front' (frontal in den Raum)
+//   transparentWalls – true: Wände halbdurchlässig (Standard: false)
+//   highlight – Modellteile, die orange leuchten (Gruppen siehe HIGHLIGHT_GROUPS
+//               in ModelView.jsx, z.B. 'speaker')
 //   title  – große orange Überschrift (fehlt sie, erscheint der MIR-Titel)
 //   label  – nur bei 'text': oranges Stichwort vor dem Fließtext
 //   text   – nur bei 'text': der Fließtext
 //   info   – nur bei 'info': Liste von Absätzen für die Info-Box
 // =============================================================================
+
+import { rotate } from "three/src/nodes/utils/RotateNode.js"
 
 // Platzhaltertexte – später durch echte Inhalte ersetzen
 
@@ -29,10 +37,12 @@ export const sections = [
   {
     id: 'intro',
     layout: 'intro',
+    rotate: true,
   },
   {
     id: 'beschreibung',
     layout: 'text',
+    rotate: true,
     label: 'Kurzbeschreibung',
     text: LOREM_LANG,
   },
@@ -40,6 +50,9 @@ export const sections = [
     id: 'sound',
     layout: 'info',
     title: 'Das Soundsystem',
+    view: 'front',
+    transparentWalls: true,
+    highlight: 'speaker',
     info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
   },
   {

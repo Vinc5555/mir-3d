@@ -102,9 +102,19 @@ export default function App() {
     <main className={`stage layout-${section.layout}`}>
 
       {/* 3D-Modell – liegt im Hintergrund (z-index 0) und bleibt die ganze
-          Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird. */}
+          Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird.
+          Die Einstellungen kommen aus sections.js:
+          rotate:           ob sich das Modell dreht
+          view:             Kamera-Ansicht, z.B. 'front'
+          highlight:        welche Modellteile leuchten sollen, z.B. 'speaker'
+          transparentWalls: ob die Wände halbdurchlässig sind */}
       <div className="model-area">
-        <ModelView />
+        <ModelView
+          rotate={section.rotate ?? false}
+          view={section.view ?? 'default'}
+          highlight={section.highlight ?? null}
+          transparentWalls={section.transparentWalls ?? false}
+        />
       </div>
 
       {/* Überschrift.
