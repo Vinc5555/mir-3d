@@ -10,13 +10,15 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { Box3, Color, DoubleSide, MathUtils, Vector3 } from 'three'
-import { playSpatialSound } from './spatialSound.js'
+import { audioAllowed, onAudioUnlock, playMovingSound, playSpatialSound } from './spatialSound.js'
+import { directionFromAngles, speakerWeights } from './phantomSource.js'
 
 // Pfad zur Modell-Datei. Dateien im Ordner "public" sind direkt unter "/" erreichbar,
 // public/assets/3D_MIR.glb also unter /assets/3D_MIR.glb
 const MODEL_PATH = '/assets/3D_MIR.glb'
-// Sound beim Klick auf einen Lautsprecher (liegt in public/sound/)
-const SPEAKER_SOUND = '/sound/ElevenLabs_Alert_beep_notification.mp3'
+// Sounds (liegen in public/sound/)
+const SPEAKER_SOUND = '/sound/ElevenLabs_Alert_beep_notification.mp3' // Klick auf eine Box
+const SURROUND_SOUND = '/sound/mir_soundsystem.wav' // Rundum-Einspielung beim Betreten
 
 // ---------- Kamera-Ansichten (per sections.js, Feld view) ----------
 // elevation = Höhenwinkel der Kamera über der Waagerechten
@@ -50,6 +52,14 @@ const HOVER_COLOR = new Color('#ff6a00') // kräftigeres Orange beim Hovern
 const PULSE_PERIOD = 0.8 // Dauer eines Pulses in Sekunden
 const PULSE_COUNT = 3 // Anzahl Pulse beim Betreten des Abschnitts
 const BLACK = new Color('black')
+
+// ---------- Surround-Einspielung (Sound wandert im Kreis) ----------
+// Start links (−90°), dann über vorne nach rechts, hinten herum zurück nach links.
+// Azimut: 0 = vorne, positiv = im Uhrzeigersinn (rechts).
+const SURROUND_START = -Math.PI / 2
+const SURROUND_ROUNDS = 2 // Anzahl Umrundungen während der Sounddatei (11 s)
+const SURROUND_ELEVATION = 0 // Ohrhöhe – hier hängt der untere Lautsprecherring
+const FOCUS_DIM = 0.25 // Leuchtstärke gerade nicht spielender Lautsprecher (spielende = 1)
 
 // -----------------------------------------------------------------------------
 // Kamera-Entfernung so berechnen, dass das Modell vollständig UND möglichst
@@ -100,11 +110,38 @@ function fitCamera(camera, aspect, points, elevation) {
 // Sound-Richtung relativ zur Kameraansicht: Der Hörer steht in der Raummitte und
 // schaut (waagerecht) in dieselbe Richtung wie die Kamera. Links im Bild = links
 // im Ohr, Boxen auf der abgewandten Raumseite = vorne, auf der nahen Seite = hinten.
-function soundDirection(mesh, camera) {
-  const p = new Box3().setFromObject(mesh).getCenter(new Vector3()) // Box-Mitte (Raummitte = 0,0,0)
+function listenerFrame(camera) {
   const forward = new Vector3(-camera.position.x, 0, -camera.position.z).normalize()
   const right = new Vector3(-forward.z, 0, forward.x)
+  return { forward, right }
+}
+function soundDirection(mesh, camera) {
+  const p = new Box3().setFromObject(mesh).getCenter(new Vector3()) // Box-Mitte (Raummitte = 0,0,0)
+  const { forward, right } = listenerFrame(camera)
   return { x: p.dot(right), y: p.y, z: -p.dot(forward) }
+}
+
+// Lautsprecher für die Surround-Einspielung: alle Boxen außer dem Subwoofer
+// (tiefe Töne lassen sich kaum orten), mit Position relativ zum Hörer.
+function directionalSpeakers(parts, camera) {
+  const list = []
+  for (const [mesh, part] of parts) {
+    if (part.group !== 'speaker' || /subwoofer/i.test(mesh.name)) continue
+    list.push({ key: mesh, ...soundDirection(mesh, camera) })
+  }
+  return list
+}
+
+// Surround: Welche Lautsprecher spielen bei Fortschritt progress (0 … 1) wie laut?
+// Die Quelle wandert als Phantomquelle (siehe phantomSource.js) SURROUND_ROUNDS-mal im Kreis.
+// Rückgabe: Map Mesh → Anteil. Wird für Ton UND Leuchten genutzt → beides synchron.
+function surroundWeights(speakers, progress) {
+  const dirs = speakers.map(({ key, x, y, z }) => {
+    const length = Math.hypot(x, y, z)
+    return { key, dir: { x: x / length, y: y / length, z: z / length } }
+  })
+  const azimuth = SURROUND_START + progress * 2 * Math.PI * SURROUND_ROUNDS
+  return speakerWeights(directionFromAngles(azimuth, SURROUND_ELEVATION), dirs)
 }
 
 // Raum-Objekt in zwei Material-Bereiche teilen: Boden/Decke (0) und Wände (1),
@@ -145,22 +182,29 @@ function pulseLevel(t) {
   return 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / PULSE_PERIOD)
 }
 
-// Leuchten pro Bild: Aktive Gruppe pulsiert 3x und bleibt dann an, andere blenden aus;
+/// Leuchten pro Bild: Aktive Gruppe pulsiert 3x und bleibt dann an, andere blenden aus;
 // das Teil unter der Maus wechselt weich zum kräftigeren Hover-Orange.
+// Während der Surround-Einspielung (weights): Die gerade spielenden Boxen leuchten
+// je nach Anteil voll im kräftigen Orange, die übrigen sind gedimmt.
 // Umsetzung: Grundfarbe → schwarz, Eigenleuchten (emissive) → Orange.
 // toneMapped = false, damit das Orange exakt wie im CSS-Titel erscheint.
 // (Eigene Funktion außerhalb der Komponente, da Three.js-Objekte hier direkt
 // verändert werden – das ist in R3F üblich, React-Regeln gelten dafür nicht.)
-function animateHighlight(parts, highlight, hoveredMesh, pulse, delta) {
+function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights) {
+  const maxWeight = weights ? Math.max(...weights.values()) : 1
   for (const [mesh, part] of parts) {
     const active = part.group === highlight
+    const share = active && weights ? (weights.get(mesh) ?? 0) / maxWeight : 0 // Anteil 0…1
     part.level = active ? pulse : MathUtils.damp(part.level, 0, 6, delta)
     part.hover = MathUtils.damp(part.hover, active && hoveredMesh === mesh ? 1 : 0, 12, delta)
+    part.focus = MathUtils.damp(part.focus, share, 10, delta)
+    const dimTarget = active && weights ? FOCUS_DIM + (1 - FOCUS_DIM) * share : 1
+    part.dim = MathUtils.damp(part.dim, dimTarget, 10, delta)
 
     const m = part.material
     m.color.copy(part.baseColor).lerp(BLACK, part.level)
-    m.emissive.copy(HIGHLIGHT_COLOR).lerp(HOVER_COLOR, part.hover)
-    m.emissiveIntensity = part.level
+    m.emissive.copy(HIGHLIGHT_COLOR).lerp(HOVER_COLOR, Math.max(part.hover, part.focus))
+    m.emissiveIntensity = part.level * part.dim
     const toneMapped = part.level < 0.001 // nur ohne Leuchten normal darstellen
     if (m.toneMapped !== toneMapped) {
       m.toneMapped = toneMapped
@@ -177,12 +221,44 @@ function animateWalls(wallMaterial, transparent, delta) {
   wallMaterial.depthWrite = wallMaterial.opacity > 0.99
 }
 
+// Surround-Einspielung starten. Ablauf (state.status):
+//   'waiting' – Abschnitt betreten, Kamera fährt noch in Position
+//   'blocked' – Browser erlaubt noch keinen Ton (bisher nur gescrollt, nie geklickt)
+//               → startet automatisch beim ersten Klick/Tastendruck irgendwo
+//   'loading' – Sounddatei wird geladen
+//   'playing' – Sound wandert im Kreis, Boxen leuchten mit
+//   'done'    – fertig, Boxen einzeln anklickbar
+// token: wird bei jedem Start/Verlassen erhöht – ein verspätet geladener Sound
+// eines alten Durchlaufs erkennt so, dass er nicht mehr gebraucht wird.
+function startSurround(state, parts, camera, onChange) {
+  if (!audioAllowed()) {
+    state.status = 'blocked'
+    onChange?.('blocked')
+    state.unsubscribe = onAudioUnlock(() => {
+      if (state.status === 'blocked') startSurround(state, parts, camera, onChange)
+    })
+    return
+  }
+  const token = ++state.token
+  const speakers = directionalSpeakers(parts, camera) // Positionen bei fester Frontalansicht
+  state.speakers = speakers
+  state.status = 'loading'
+  playMovingSound(SURROUND_SOUND, speakers, (progress) => surroundWeights(speakers, progress)).then((handle) => {
+    if (token !== state.token) return handle.stop()
+    state.handle = handle
+    state.status = 'playing'
+    onChange?.('playing')
+  })
+}
+
 //eigene Komponente
 // rotate           = true → Modell dreht sich langsam um die eigene (senkrechte) Achse
 // view             = Kamera-Ansicht aus VIEWS ('default' oder 'front')
 // highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. 'speaker') → diese Teile leuchten
 // transparentWalls = true → Wände werden halbdurchlässig
-function MIR({ rotate, view, highlight, transparentWalls }) {
+// surround         = true → beim Betreten Surround-Einspielung (siehe startSurround)
+// onSurroundChange = meldet den Ablauf-Status an die App (für Hinweise)
+function MIR({ rotate, view, highlight, transparentWalls, surround, onSurroundChange }) {
   //laden der Datei – useGLTF lädt die .glb-Datei und liefert u.a. die "scene"
   //(alle Objekte des Modells). Das Ergebnis wird zwischengespeichert.
   const { scene } = useGLTF(MODEL_PATH)
@@ -191,6 +267,7 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
   const turntable = useRef() // "Drehteller", auf dem das Modell steht
   const hoveredPart = useRef(null) // Teil unter dem Mauszeiger
   const highlightStart = useRef(null) // Zeitpunkt, ab dem gepulst wird
+  const surroundState = useRef({ status: 'idle', token: 0, handle: null, speakers: null })
   // Kamera-Zustand: aktueller Höhenwinkel + wofür zuletzt eingepasst wurde
   const cameraState = useRef({ elevation: VIEWS.default.elevation, fittedFor: null })
 
@@ -206,7 +283,7 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
     const center = new Box3().setFromObject(model).getCenter(new Vector3())
 
     const points = []
-    const parts = new Map() // Mesh → { group, material, level, hover }
+    const parts = new Map() // Mesh → { group, material, level, hover, … }
     let room = null
     let wallMaterial = null
     const v = new Vector3()
@@ -232,6 +309,8 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
           baseColor: child.material.color.clone(),
           level: 0, // aktuelle Leuchtstärke 0…1
           hover: 0, // aktuelle Hover-Stärke 0…1
+          focus: 0, // Anteil an der Surround-Einspielung 0…1
+          dim: 1, // Dimmung gerade nicht spielender Boxen (1 = ungedimmt)
         })
       }
 
@@ -252,6 +331,23 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
     document.body.style.cursor = ''
   }, [highlight])
 
+  // Abschnitt mit Surround betreten → warten, bis die Kamera steht (Start in useFrame).
+  // Abschnitt verlassen → Sound sanft ausblenden und alles zurücksetzen.
+  useEffect(() => {
+    if (!surround) return
+    const state = surroundState.current
+    state.status = 'waiting'
+    onSurroundChange?.('waiting')
+    return () => {
+      state.token++
+      state.unsubscribe?.() // nicht mehr auf den ersten Klick warten
+      state.handle?.stop()
+      state.handle = null
+      state.status = 'idle'
+      onSurroundChange?.('idle')
+    }
+  }, [surround, onSurroundChange])
+
   // useFrame läuft bei jedem Bild (~60x pro Sekunde); delta = Sekunden seit dem letzten Bild.
   useFrame((state, delta) => {
     const target = VIEWS[view] ?? VIEWS.default
@@ -260,12 +356,14 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
     // (target.turn) gleiten – über den kürzesten Weg, ganze Umdrehungen
     // werden dabei ignoriert (damp = gedämpfte Annäherung).
     const t = turntable.current
+    let turnSettled = false
     if (rotate) {
       t.rotation.y += delta * ROTATION_SPEED
     } else {
       const fullTurn = Math.PI * 2
       const goal = target.turn + Math.round((t.rotation.y - target.turn) / fullTurn) * fullTurn
       t.rotation.y = MathUtils.damp(t.rotation.y, goal, 2, delta)
+      turnSettled = Math.abs(t.rotation.y - goal) < 0.01
     }
 
     // Höhenwinkel weich zur Ansicht führen
@@ -283,11 +381,32 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
 
     if (wallMaterial) animateWalls(wallMaterial, transparentWalls, delta)
 
+    // Surround: starten, sobald die Kamera in Position ist; während des Abspielens
+    // aus dem Fortschritt berechnen, welche Boxen gerade spielen (gleiche Rechnung
+    // wie für den Ton → Leuchten und Klang sind synchron).
+    const surr = surroundState.current
+    if (surr.status === 'waiting' && turnSettled && cam.elevation === target.elevation) {
+      startSurround(surr, parts, camera, onSurroundChange)
+    }
+    let weights = null
+    if (surr.status === 'playing') {
+      const progress = surr.handle.progress()
+      if (progress >= 1) {
+        surr.status = 'done'
+        onSurroundChange?.('done')
+      } else {
+        weights = surroundWeights(surr.speakers, progress)
+      }
+    }
+
     // Leuchten der markierten Teile aktualisieren (siehe animateHighlight)
     if (highlight && highlightStart.current === null) highlightStart.current = state.clock.elapsedTime
     const pulse = highlight ? pulseLevel(state.clock.elapsedTime - highlightStart.current) : 0
-    animateHighlight(parts, highlight, hoveredPart.current, pulse, delta)
+    animateHighlight(parts, highlight, hoveredPart.current, pulse, delta, weights)
   })
+
+  // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
+  const clickable = () => !['loading', 'playing'].includes(surroundState.current.status)
 
   // Vorderstes getroffenes Objekt unter der Maus. Durchlässige Wände werden
   // übersprungen, damit man Lautsprecher dahinter anklicken kann.
@@ -302,7 +421,7 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
     e.stopPropagation()
     const object = frontHit(e)
     const part = parts.get(object)
-    const hit = part && part.group === highlight ? object : null
+    const hit = part && part.group === highlight && clickable() ? object : null
     if (hoveredPart.current !== hit) {
       hoveredPart.current = hit
       document.body.style.cursor = hit ? 'pointer' : ''
@@ -313,13 +432,13 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
     document.body.style.cursor = ''
   }
 
-  // Klick auf einen leuchtenden Lautsprecher: Sound aus dessen Richtung
+  // Klick auf einen leuchtenden Lautsprecher: Beep aus dessen Richtung
   // (relativ zur Kameraansicht, siehe soundDirection) abspielen.
   const onClick = (e) => {
     e.stopPropagation()
     const object = frontHit(e)
     const part = parts.get(object)
-    if (part && part.group === highlight && part.group === 'speaker') {
+    if (part && part.group === highlight && part.group === 'speaker' && clickable()) {
       playSpatialSound(SPEAKER_SOUND, soundDirection(object, camera))
     }
   }
@@ -333,7 +452,14 @@ function MIR({ rotate, view, highlight, transparentWalls }) {
   )
 }
 
-export default function ModelView({ rotate = false, view = 'default', highlight = null, transparentWalls = false }) {
+export default function ModelView({
+  rotate = false,
+  view = 'default',
+  highlight = null,
+  transparentWalls = false,
+  surround = false,
+  onSurroundChange,
+}) {
   return (
     // Canvas = die Zeichenfläche. Position der Kamera setzt fitCamera;
     // fov = Sichtwinkel in Grad. Der Hintergrund ist durchsichtig.
@@ -346,7 +472,14 @@ export default function ModelView({ rotate = false, view = 'default', highlight 
       {/* Suspense: Solange das Modell noch lädt, wird fallback angezeigt
           (hier: nichts). Ist es geladen, erscheint es automatisch. */}
       <Suspense fallback={null}>
-        <MIR rotate={rotate} view={view} highlight={highlight} transparentWalls={transparentWalls} />
+        <MIR
+          rotate={rotate}
+          view={view}
+          highlight={highlight}
+          transparentWalls={transparentWalls}
+          surround={surround}
+          onSurroundChange={onSurroundChange}
+        />
       </Suspense>
     </Canvas>
   )

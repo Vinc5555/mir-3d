@@ -63,15 +63,105 @@ function createReverb(context, seconds = 1.5) {
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 const lerp = (a, b, t) => a + (b - a) * t
 
-// Spielt die Datei url so ab, dass sie von Position (x, y, z) relativ zum Hörer kommt.
-// Muss durch eine Nutzeraktion (z.B. Klick) ausgelöst werden – vorher erlauben
-// Browser keinen Ton. Daher wird der AudioContext erst hier erzeugt.
-export async function playSpatialSound(url, { x, y, z }) {
+// Darf schon Ton abgespielt werden? Browser erlauben das erst, nachdem der Nutzer
+// mindestens einmal geklickt, getippt oder eine Taste gedrückt hat (Scrollen zählt
+// nicht) – oder wenn der Browser die Seite von sich aus freigibt (dann läuft der
+// AudioContext sofort, z.B. bei häufig besuchten Seiten).
+export function audioAllowed() {
+  audioContext ??= new AudioContext() // Erzeugen ist immer erlaubt, ggf. noch pausiert
+  return audioContext.state === 'running' || (navigator.userActivation?.hasBeenActive ?? false)
+}
+
+// Ruft callback auf, sobald der Nutzer zum ersten Mal klickt, tippt oder eine Taste
+// drückt – das schaltet den Ton frei. Rückgabe: Funktion zum Abmelden.
+// (capture = true: Ereignis wird abgefangen, bevor andere Elemente es verarbeiten)
+export function onAudioUnlock(callback) {
+  const events = ['pointerdown', 'keydown', 'touchend']
+  const unsubscribe = () => events.forEach((type) => window.removeEventListener(type, handler, true))
+  const handler = () => {
+    unsubscribe()
+    audioContext?.resume() // muss direkt im Ereignis passieren, damit der Browser es erlaubt
+    callback()
+  }
+  events.forEach((type) => window.addEventListener(type, handler, true))
+  return unsubscribe
+}
+
+// AudioContext (einmalig) erzeugen bzw. aufwecken und Hall vorbereiten
+async function getContext() {
   audioContext ??= new AudioContext()
   if (audioContext.state === 'suspended') await audioContext.resume()
   reverbBuffer ??= createReverb(audioContext)
-  const ctx = audioContext
+  return audioContext
+}
 
+// Gemeinsamer Anfang jeder Wiedergabe: Quelle → Mono, plus gemeinsamer Hall
+function createSource(ctx, buffer, output) {
+  const source = new AudioBufferSourceNode(ctx, { buffer })
+  // Stereo-Datei zu Mono zusammenmischen – die Richtung entsteht erst im Panner
+  const mono = new GainNode(ctx, { channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers' })
+  const reverb = new ConvolverNode(ctx, { buffer: reverbBuffer })
+  source.connect(mono)
+  reverb.connect(output)
+  return { source, mono, reverb }
+}
+
+// Spielt die Datei url so ab, dass sie von einem oder mehreren Lautsprechern kommt.
+// sources: { x, y, z } oder Liste von { x, y, z, gain } (Position relativ zum Hörer,
+// gain = Lautstärke-Anteil 0…1, z.B. für Phantomquellen über mehrere Boxen).
+// Muss durch eine Nutzeraktion (z.B. Klick) ausgelöst werden – vorher erlauben
+// Browser keinen Ton. Daher wird der AudioContext erst hier erzeugt.
+export async function playSpatialSound(url, sources) {
+  const ctx = await getContext()
+  const { source, mono, reverb } = createSource(ctx, await loadBuffer(url), ctx.destination)
+  for (const speaker of [sources].flat()) connectSpeaker(ctx, mono, reverb, ctx.destination, speaker)
+  source.start()
+}
+
+// Wandernder Sound: Die Datei url läuft über ALLE übergebenen Lautsprecher, deren
+// Lautstärke sich während des Abspielens ändert.
+// speakers:   Liste von { key, x, y, z } (Position relativ zum Hörer)
+// weightsAt:  Funktion progress (0…1) → Map key → Anteil (fehlende Boxen = stumm)
+// Umsetzung: Für jede Box wird vorab ein Lautstärke-Verlauf (60 Werte/Sekunde)
+// berechnet und per setValueCurveAtTime exakt zeitgesteuert abgespielt.
+// Rückgabe: { progress(), stop() } – progress liefert den aktuellen Fortschritt 0…1.
+export async function playMovingSound(url, speakers, weightsAt) {
+  const ctx = await getContext()
+  const buffer = await loadBuffer(url)
+  const duration = buffer.duration
+
+  // Gesamtlautstärke – zum sanften Ausblenden beim Stoppen
+  const master = new GainNode(ctx)
+  master.connect(ctx.destination)
+  const { source, mono, reverb } = createSource(ctx, buffer, master)
+
+  // Lautstärke-Verläufe aller Boxen vorberechnen
+  const steps = Math.ceil(duration * 60) + 1
+  const curves = new Map(speakers.map(({ key }) => [key, new Float32Array(steps)]))
+  for (let i = 0; i < steps; i++) {
+    for (const [key, weight] of weightsAt(i / (steps - 1))) curves.get(key)[i] = weight
+  }
+
+  const startTime = ctx.currentTime + 0.1 // kurzer Vorlauf, damit alles rechtzeitig verkabelt ist
+  for (const speaker of speakers) {
+    const amp = new GainNode(ctx, { gain: 0 })
+    amp.gain.setValueCurveAtTime(curves.get(speaker.key), startTime, duration)
+    mono.connect(amp)
+    connectSpeaker(ctx, amp, reverb, master, speaker)
+  }
+  source.start(startTime)
+
+  return {
+    progress: () => clamp01((ctx.currentTime - startTime) / duration),
+    stop: () => {
+      master.gain.setTargetAtTime(0, ctx.currentTime, 0.15) // ca. 0,5 s ausblenden
+      source.stop(ctx.currentTime + 0.6)
+    },
+  }
+}
+
+// Signalweg für EINEN Lautsprecher an Position (x, y, z) mit Lautstärke gain
+function connectSpeaker(ctx, input, reverb, output, { x, y, z, gain = 1 }) {
   // --- Richtung und Entfernung bestimmen ---
   const distance = Math.hypot(x, y, z) || 1
   const dx = x / distance
@@ -81,11 +171,6 @@ export async function playSpatialSound(url, { x, y, z }) {
   const behind = clamp01(dz) // 0 = vorne/seitlich … 1 = direkt hinten
 
   // --- Signalkette aufbauen ---
-  const source = new AudioBufferSourceNode(ctx, { buffer: await loadBuffer(url) })
-
-  // Stereo-Datei zu Mono zusammenmischen – die Richtung entsteht erst im Panner
-  const mono = new GainNode(ctx, { channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers' })
-
   // Dumpfer bei Quellen hinten und in der Ferne (der stärkere Effekt gewinnt)
   const muffle = new BiquadFilterNode(ctx, {
     type: 'lowpass',
@@ -107,18 +192,15 @@ export async function playSpatialSound(url, { x, y, z }) {
   // Etwas zusätzlicher Pegelunterschied links/rechts
   const stereo = new StereoPannerNode(ctx, { pan: dx * STEREO_PAN })
 
-  // Lautstärke nach Entfernung
-  const direct = new GainNode(ctx, { gain: lerp(1, FAR_GAIN, far) })
+  // Lautstärke nach Entfernung × Anteil dieses Lautsprechers
+  const direct = new GainNode(ctx, { gain: lerp(1, FAR_GAIN, far) * gain })
 
   // Hall: ungerichteter Raumanteil – je weiter weg, desto mehr Hall im Verhältnis
-  const reverbSend = new GainNode(ctx, { gain: lerp(REVERB_NEAR, REVERB_FAR, far) })
-  const reverb = new ConvolverNode(ctx, { buffer: reverbBuffer })
+  const reverbSend = new GainNode(ctx, { gain: lerp(REVERB_NEAR, REVERB_FAR, far) * gain })
 
-  // Direkter Weg:  Quelle → Mono → dumpf → Höhen → HRTF → Stereo → Lautstärke → Ausgang
-  source.connect(mono).connect(muffle).connect(height).connect(panner).connect(stereo).connect(direct)
-  direct.connect(ctx.destination)
-  // Hall-Weg:      Mono → Hallanteil → Hall → Ausgang
-  mono.connect(reverbSend).connect(reverb).connect(ctx.destination)
-
-  source.start()
+  // Direkter Weg:  Eingang → dumpf → Höhen → HRTF → Stereo → Lautstärke → Ausgang
+  input.connect(muffle).connect(height).connect(panner).connect(stereo).connect(direct)
+  direct.connect(output)
+  // Hall-Weg:      Eingang → Hallanteil → Hall (gemeinsam für alle Lautsprecher)
+  input.connect(reverbSend).connect(reverb)
 }

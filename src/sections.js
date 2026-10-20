@@ -15,6 +15,8 @@
 //   view   – Kamera-Ansicht (siehe VIEWS in ModelView.jsx): 'default' (schräg
 //            von oben, Standard) oder 'front' (frontal in den Raum)
 //   transparentWalls – true: Wände halbdurchlässig (Standard: false)
+//   surround – true: beim Betreten läuft der Sound einmal rundum über die Boxen
+//              (links → vorne → rechts → hinten), danach sind die Boxen anklickbar
 //   highlight – Modellteile, die orange leuchten (Gruppen siehe HIGHLIGHT_GROUPS
 //               in ModelView.jsx, z.B. 'speaker')
 //   title  – große orange Überschrift (fehlt sie, erscheint der MIR-Titel)
@@ -53,6 +55,7 @@ export const sections = [
     view: 'front',
     transparentWalls: true,
     highlight: 'speaker',
+    surround: true,
     info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
   },
   {

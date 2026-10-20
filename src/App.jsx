@@ -7,6 +7,7 @@
 // Welche Abschnitte es gibt, steht in sections.js.
 // =============================================================================
 
+import { useState } from 'react'
 import './App.css'
 import ModelView from './ModelView.jsx'
 import { sections } from './sections.js'
@@ -95,6 +96,9 @@ export default function App() {
   // Das Daten-Objekt des aktiven Abschnitts aus sections.js
   const section = sections[index]
 
+  // Surround-Einspielung: Status meldet ModelView ('waiting', 'blocked', 'playing', 'done', …)
+  const [surroundStatus, setSurroundStatus] = useState('idle')
+
   return (
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
     // wo das Modell steht und wie die Inhalte angeordnet sind.
@@ -107,14 +111,30 @@ export default function App() {
           rotate:           ob sich das Modell dreht
           view:             Kamera-Ansicht, z.B. 'front'
           highlight:        welche Modellteile leuchten sollen, z.B. 'speaker'
-          transparentWalls: ob die Wände halbdurchlässig sind */}
+          transparentWalls: ob die Wände halbdurchlässig sind
+          surround:         Rundum-Einspielung beim Betreten */}
       <div className="model-area">
         <ModelView
           rotate={section.rotate ?? false}
           view={section.view ?? 'default'}
           highlight={section.highlight ?? null}
           transparentWalls={section.transparentWalls ?? false}
+          surround={section.surround ?? false}
+          onSurroundChange={setSurroundStatus}
         />
+
+        {/* Hinweise zur Surround-Einspielung unten über dem Modell:
+            blockiert → Browser braucht erst einen Klick/Tastendruck (startet dann von selbst),
+            läuft → Statusanzeige, fertig → Hinweis auf das Anklicken der Boxen */}
+        {section.surround && surroundStatus === 'blocked' && (
+          <p className="sound-hint" key="blocked">🔊 Klicke irgendwo, um den Surround-Sound zu hören</p>
+        )}
+        {section.surround && surroundStatus === 'playing' && (
+          <p className="sound-hint" key="playing">♪ Surround-Sound läuft …</p>
+        )}
+        {section.surround && surroundStatus === 'done' && (
+          <p className="sound-hint" key="done">Klicke auf eine Box, um sie einzeln zu hören</p>
+        )}
       </div>
 
       {/* Überschrift.

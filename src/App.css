@@ -18,7 +18,9 @@
   bottom: 2vh;
   left: 15%;
   right: 15%;
-  transition: transform 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+  transition:
+    transform 1.2s cubic-bezier(0.65, 0, 0.35, 1),
+    bottom 1.2s cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 /* nur verschieben, nicht skalieren: Die Modellgröße wird in ModelView.jsx
@@ -29,6 +31,29 @@
 
 .layout-info .model-area {
   transform: translateX(10vw);
+}
+
+/* ---------- Hinweise zur Surround-Einspielung (unten über dem Modell) ---------- */
+
+/* Zentrierung per transform – NICHT per "translate", denn die Einblend-Animation
+   (fade-in) setzt translate selbst und würde die Zentrierung überschreiben. */
+.sound-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: 0.5rem 1.1rem;
+  border: 2px solid var(--orange-soft);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+  animation: fade-in 0.6s ease both;
 }
 
 /* ---------- Überschriften ---------- */
