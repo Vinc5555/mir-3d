@@ -88,10 +88,18 @@ function SectionContent({ section }) {
 // Hauptkomponente – wird in main.jsx in die Seite eingehängt.
 // -----------------------------------------------------------------------------
 export default function App() {
+  // Im Raum stehen (Klick auf den schwebenden Button): Maus steuert den Blick,
+  // Infobox/Titel verschwinden. Esc beendet (meldet ModelView zurück).
+  const [immersive, setImmersive] = useState(false)
+
+  // Schalter "Hue Lights" (Lichtleisten über den Leinwänden) – nur in Abschnitten mit hueLights
+  const [hueOn, setHueOn] = useState(false)
+
   // index = Nummer des aktiven Abschnitts (0 = Startseite).
   // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und
   // ändert index entsprechend. Bei jeder Änderung zeichnet React neu.
-  const { index } = useSectionNavigation(sections.length)
+  // Im Raum ist die Navigation gesperrt (Mausrad soll nicht den Abschnitt wechseln).
+  const { index } = useSectionNavigation(sections.length, immersive)
 
   // Das Daten-Objekt des aktiven Abschnitts aus sections.js
   const section = sections[index]
@@ -103,7 +111,8 @@ export default function App() {
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
     // wo das Modell steht und wie die Inhalte angeordnet sind.
     // Wechselt die Klasse, sorgen CSS-Transitions für die weiche Bewegung.
-    <main className={`stage layout-${section.layout}`}>
+    // immersive: 3D-Bereich füllt das ganze Fenster, Titel/Infobox blenden aus.
+    <main className={`stage layout-${section.layout}${immersive ? ' immersive' : ''}`}>
 
       {/* 3D-Modell – liegt im Hintergrund (z-index 0) und bleibt die ganze
           Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird.
@@ -112,7 +121,10 @@ export default function App() {
           view:             Kamera-Ansicht, z.B. 'front'
           highlight:        welche Modellteile leuchten sollen, z.B. 'speaker'
           transparentWalls: ob die Wände halbdurchlässig sind
-          surround:         Rundum-Einspielung beim Betreten */}
+          surround:         Rundum-Einspielung beim Betreten
+          projection:       Panoramabild auf den Leinwänden, z.B. 'forest'
+          walkIn:           schwebender Button → im Raum stehen
+          hueLights:        Lichtleisten in den Bildfarben (an/aus per Schalter) */}
       <div className="model-area">
         <ModelView
           rotate={section.rotate ?? false}
@@ -121,7 +133,29 @@ export default function App() {
           transparentWalls={section.transparentWalls ?? false}
           surround={section.surround ?? false}
           onSurroundChange={setSurroundStatus}
+          projection={section.projection ?? null}
+          walkIn={section.walkIn ?? false}
+          immersive={immersive}
+          onImmersiveChange={setImmersive}
+          hueLights={(section.hueLights ?? false) && hueOn}
         />
+
+        {/* Schalter für die Hue Lights – nur in der Außenansicht, nicht im Raum.
+            role="switch" + aria-checked: Screenreader erkennen ihn als An/Aus-Schalter */}
+        {section.hueLights && !immersive && (
+          <div className="hue-toggle">
+            <span id="hue-label">Hue Lights</span>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={hueOn}
+              aria-labelledby="hue-label"
+              onClick={() => setHueOn((on) => !on)}
+            >
+              <span className="switch-knob" />
+            </button>
+          </div>
+        )}
 
         {/* Hinweise zur Surround-Einspielung unten über dem Modell:
             blockiert → Browser braucht erst einen Klick/Tastendruck (startet dann von selbst),
@@ -167,6 +201,13 @@ export default function App() {
       >
         <div className="progress-fill" style={{ height: `${(index / (sections.length - 1)) * 100}%` }} />
       </div>
+
+      {/* Hinweis im Raum: dezent unten am Rand */}
+      {immersive && (
+        <p className="immersive-hint">
+          Zum Abbrechen <kbd>Esc</kbd> drücken
+        </p>
+      )}
     </main>
   )
 }

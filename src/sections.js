@@ -13,8 +13,15 @@
 //              'info'  – Info-Box links, Modell mittig/rechts
 //   rotate – true: Modell dreht sich langsam um sich selbst (Standard: false)
 //   view   – Kamera-Ansicht (siehe VIEWS in ModelView.jsx): 'default' (schräg
-//            von oben, Standard) oder 'front' (frontal in den Raum)
+//            von oben, Standard), 'front' (frontal in den Raum) oder
+//            'frontLow' (frontal, leicht von unten – Beamer sichtbar)
 //   transparentWalls – true: Wände halbdurchlässig (Standard: false)
+//   projection – Panoramabild auf den 3 Leinwänden (siehe PROJECTIONS in
+//                ModelView.jsx), z.B. 'forest'
+//   walkIn – true: pulsierender Button in der Raummitte; Klick → im Raum stehen und
+//            mit der Maus umherschauen (Esc = zurück)
+//   hueLights – true: Schalter "Hue Lights" – Lichtleisten über den Leinwänden
+//               leuchten in den Farben vom oberen Rand des Panoramabilds
 //   surround – true: beim Betreten läuft der Sound einmal rundum über die Boxen
 //              (links → vorne → rechts → hinten), danach sind die Boxen anklickbar
 //   highlight – Modellteile, die orange leuchten (Gruppen siehe HIGHLIGHT_GROUPS
@@ -62,6 +69,11 @@ export const sections = [
     id: 'visuell',
     layout: 'info',
     title: 'Visuelle Möglichkeiten',
+    view: 'frontLow',
+    highlight: 'beamer',
+    projection: 'forest',
+    walkIn: true,
+    hueLights: true,
     info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
   },
   {

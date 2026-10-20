@@ -18,8 +18,9 @@ const WHEEL_THRESHOLD = 20
 // Minimale Wischdistanz auf Touch-Geräten (in Pixeln)
 const SWIPE_THRESHOLD = 50
 
-// count = Anzahl der Abschnitte (damit der Index nicht über das Ende hinausläuft)
-export function useSectionNavigation(count) {
+// count  = Anzahl der Abschnitte (damit der Index nicht über das Ende hinausläuft)
+// paused = true → Navigation gesperrt (z.B. während man im Raum steht)
+export function useSectionNavigation(count, paused = false) {
   // useState: Wert, bei dessen Änderung React die Seite neu zeichnet.
   // index = aktueller Abschnitt, setIndex = Funktion zum Ändern.
   const [index, setIndex] = useState(0)
@@ -57,6 +58,8 @@ export function useSectionNavigation(count) {
   // sie wieder ab, wenn die Komponente verschwindet – sonst würden sie sich
   // bei jedem Neuladen (Hot Reload) doppelt anmelden.
   useEffect(() => {
+    if (paused) return // gesperrt: keine Listener → Mausrad/Tasten wechseln nichts
+
     // --- Mausrad / Touchpad ---
     const onWheel = (e) => {
       e.preventDefault() // verhindert das normale Scrollen der Seite
@@ -103,7 +106,7 @@ export function useSectionNavigation(count) {
       window.removeEventListener('touchstart', onTouchStart)
       window.removeEventListener('touchend', onTouchEnd)
     }
-  }, [step]) // Effekt nur neu ausführen, wenn sich step ändert
+  }, [step, paused]) // Effekt neu ausführen, wenn sich step oder paused ändert
 
   // Nach außen geben wir den aktuellen Index und die Sprung-Funktion zurück
   return { index, goTo }

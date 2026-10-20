@@ -20,7 +20,10 @@
   right: 15%;
   transition:
     transform 1.2s cubic-bezier(0.65, 0, 0.35, 1),
-    bottom 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+    top 1.2s cubic-bezier(0.65, 0, 0.35, 1),
+    bottom 1.2s cubic-bezier(0.65, 0, 0.35, 1),
+    left 1.2s cubic-bezier(0.65, 0, 0.35, 1),
+    right 1.2s cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 /* nur verschieben, nicht skalieren: Die Modellgröße wird in ModelView.jsx
@@ -31,6 +34,103 @@
 
 .layout-info .model-area {
   transform: translateX(10vw);
+}
+
+/* ---------- Im Raum stehen (immersive) ---------- */
+
+/* 3D-Bereich füllt das ganze Fenster */
+.stage.immersive .model-area {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  transform: none;
+}
+
+/* Titel, Infobox und Fortschritt ausblenden. Titel/Inhalt haben eine Einblend-
+   Animation, deren Endwert opacity überschreibt – daher eigene Ausblend-Animation. */
+.stage.immersive .stage-title,
+.stage.immersive .stage-content {
+  animation: fade-out 0.5s ease both;
+  pointer-events: none;
+}
+.progress {
+  transition: opacity 0.5s;
+}
+.stage.immersive .progress {
+  opacity: 0;
+}
+
+/* dezenter Hinweis unten am Rand */
+.immersive-hint {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 2.5vh;
+  transform: translateX(-50%);
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: rgb(40 40 40 / 0.55);
+  color: #e6e6e6;
+  font-size: 0.8rem;
+  pointer-events: none;
+  animation: fade-in 0.6s ease 0.8s both;
+}
+.immersive-hint kbd {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 4px;
+  font: inherit;
+  font-weight: 600;
+}
+
+/* ---------- Schalter "Hue Lights" (unten mittig unter dem Modell) ---------- */
+
+.hue-toggle {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 0.5rem;
+  transform: translateX(-50%); /* nicht "translate" – siehe .sound-hint */
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text);
+  animation: fade-in 0.6s ease 0.4s both;
+}
+
+/* Schiebeschalter: Pille mit orangem Rand, Knopf rutscht nach rechts = an */
+.switch {
+  position: relative;
+  width: 3.2rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 2px solid var(--orange);
+  border-radius: 999px;
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.3s;
+}
+.switch-knob {
+  position: absolute;
+  top: 50%;
+  left: 0.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: #c9c9c9;
+  transform: translateY(-50%);
+  transition: left 0.3s ease, background 0.3s;
+}
+.switch[aria-checked='true'] .switch-knob {
+  left: calc(100% - 1.4rem);
+  background: var(--orange);
+}
+.switch:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
 }
 
 /* ---------- Hinweise zur Surround-Einspielung (unten über dem Modell) ---------- */
@@ -196,6 +296,15 @@
   to {
     opacity: 1;
     translate: 0 0;
+  }
+}
+
+@keyframes fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
