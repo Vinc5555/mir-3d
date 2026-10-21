@@ -14,9 +14,10 @@ import { isVideoScene } from './scenes.js'
 import { sections } from './sections.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 
-// Video in "taktile Wahrnehmung": so lange (ms) sieht man nach "Abspielen" von
-// außen die Platte wackeln, bevor die Kamera in den Raum fliegt
-const VIDEO_FLY_IN_DELAY = 3000
+// Video in "taktile Wahrnehmung": so lange (ms) sieht man nach Beginn der Vibration
+// (Rakete im Bild, vibrateFrom in scenes.js) von außen die Platte wackeln,
+// bevor die Kamera in den Raum fliegt
+const VIDEO_FLY_IN_DELAY = 2000
 
 // -----------------------------------------------------------------------------
 // Titel "Mehrsinnlicher Interaktions Raum" mit hervorgehobenen Anfangsbuchstaben.
@@ -135,20 +136,26 @@ export default function App() {
   const [videoSection, setVideoSection] = useState(null)
   const hasVideo = isVideoScene(projection)
   const videoPlaying = hasVideo && videoSection === section.id
-  // Video zu Ende → gestoppt; war man automatisch eingeflogen, geht es wieder raus
+  // Vibration hat begonnen (ModelView meldet true bei vibrateFrom, false beim Neustart)
+  const [rumbling, setRumbling] = useState(false)
+  const onVideoRumble = useCallback((active) => setRumbling(active), [setRumbling])
+
+  // Video zu Ende bzw. bei stopAt angehalten → gestoppt; war man automatisch
+  // eingeflogen, fliegt die Kamera auf demselben Weg wieder zurück
   const onVideoEnded = useCallback(() => {
     setVideoSection(null)
+    setRumbling(false)
     setImmersiveMode((mode) => (mode === 'cinematic' ? null : mode))
-  }, [setVideoSection, setImmersiveMode])
+  }, [setVideoSection, setRumbling, setImmersiveMode])
 
-  // Ablauf beim Abspielen: erst VIDEO_FLY_IN_DELAY ms von außen die wackelnde
-  // Platte zeigen, dann automatisch in den Raum fliegen (falls man nicht schon drin ist).
+  // Ablauf: Sobald die Platte vibriert, VIDEO_FLY_IN_DELAY ms von außen zusehen,
+  // dann automatisch in den Raum fliegen (falls man nicht schon drin ist).
   // Der Timer wird abgebrochen, wenn das Video vorher gestoppt wird.
   useEffect(() => {
-    if (!videoPlaying) return
+    if (!videoPlaying || !rumbling) return
     const timer = setTimeout(() => setImmersiveMode((mode) => mode ?? 'cinematic'), VIDEO_FLY_IN_DELAY)
     return () => clearTimeout(timer)
-  }, [videoPlaying])
+  }, [videoPlaying, rumbling])
 
   const showControls = !immersive && (section.hueLights || scenes.length > 1 || hasVideo)
 
@@ -187,6 +194,7 @@ export default function App() {
           hueLights={(section.hueLights ?? false) && hueOn}
           videoPlaying={videoPlaying}
           onVideoEnded={onVideoEnded}
+          onVideoRumble={onVideoRumble}
         />
 
         {/* Bedienleiste unter dem Modell – nur in der Außenansicht, nicht im Raum */}

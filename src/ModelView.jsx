@@ -89,6 +89,7 @@ const PLATE_SHAKE = 0.05 // max. Auslenkung der Bodenplatte in Metern (bewusst �
 const ROOM_SHAKE = 0.012 // leichtes Mitwackeln des ganzen Raums in Metern
 const CAMERA_SHAKE = 0.012 // Zittern der Kamera im Raum (Drehwinkel in Radiant)
 const VIDEO_BASE_SHAKE = 0.5 // Grundvibration, solange das Video läuft (0…1); Bass/Ruckeln verstärken
+const SHAKE_FADE_OUT = 3.5 // wie schnell die Vibration nach dem Video ausklingt (kleiner = langsamer, 1.2 ≈ 3 s)
 // Wellen: orange Rahmen, die sich von der Bodenplatte nach außen ausbreiten und verblassen
 const RIPPLE_COUNT = 3 // gleichzeitig sichtbare Wellen
 const RIPPLE_PERIOD = 1.4 // Sekunden, bis sich eine Welle ganz ausgebreitet hat
@@ -417,8 +418,32 @@ function playVideo(texture) {
   if (texture.userData.atPoster) {
     texture.image.currentTime = entry.start ?? 0
     texture.userData.atPoster = false
+    texture.userData.rumbleReported = false // Vibrationsbeginn neu melden
   }
   return texture.image.play()
+}
+
+// Zeitplan des laufenden Videos prüfen (pro Bild aufgerufen):
+//   ab vibrateFrom → Vibration an; beim ersten Mal onRumble melden (App startet Einflug)
+//   ab stopAt      → Video anhalten und onStop melden (App: Rückflug); das nächste
+//                    Abspielen beginnt wieder am Anfang
+// Rückgabe: ob gerade vibriert werden soll.
+function videoTimeline(texture, onRumble, onStop) {
+  const { entry } = texture.userData
+  const video = texture.image
+  if (video.paused) return false
+  if (entry.stopAt !== undefined && video.currentTime >= entry.stopAt) {
+    video.pause()
+    texture.userData.atPoster = true
+    onStop?.()
+    return false
+  }
+  const rumbling = video.currentTime >= (entry.vibrateFrom ?? entry.start ?? 0)
+  if (rumbling && !texture.userData.rumbleReported) {
+    texture.userData.rumbleReported = true
+    onRumble?.(true)
+  }
+  return rumbling
 }
 
 // Wellen um die Bodenplatte: RIPPLE_COUNT quadratische Rahmen, flach knapp über
@@ -524,6 +549,67 @@ function bestShift(a, b) {
   return best - PROBE_MAX_SHIFT + fine
 }
 
+// ---------- Schallwellen beim Klick auf einen Lautsprecher ----------
+// Drei orange Bögen ")))" pro Klick: Sie gehen vom Lautsprecher aus, wachsen,
+// öffnen sich Richtung Raummitte und verblassen – visuelles Feedback zum Beep.
+const WAVE_COUNT = 3 // Bögen pro Klick
+const WAVE_GAP = 0.18 // Sekunden zwischen den Bögen
+const WAVE_LIFE = 1.1 // Lebensdauer eines Bogens in Sekunden
+const WAVE_MAX_RADIUS = 1.4 // Endgröße eines Bogens in Metern
+const WAVE_ARC = MathUtils.degToRad(110) // Öffnungswinkel eines Bogens
+// Ein Ringstück um die x-Achse herum (wird pro Bogen gedreht und skaliert)
+const WAVE_GEOMETRY = new RingGeometry(0.88, 1, 32, 1, -WAVE_ARC / 2, WAVE_ARC)
+
+// Bögen für einen Klick anlegen: origin = Lautsprecher, target = Raummitte (Welt)
+function spawnWaves(group, waves, origin, target, now) {
+  for (let i = 0; i < WAVE_COUNT; i++) {
+    const material = new MeshBasicMaterial({
+      color: HIGHLIGHT_COLOR,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      side: DoubleSide,
+    })
+    const mesh = new Mesh(WAVE_GEOMETRY, material)
+    mesh.raycast = () => {} // Bögen sollen keine Klicks abfangen
+    mesh.renderOrder = 12
+    mesh.visible = false
+    group.add(mesh)
+    waves.push({ mesh, origin, target, start: now + i * WAVE_GAP })
+  }
+}
+
+// Bögen bewegen: Jeder Bogen dreht sich zur Kamera (wirkt aus jedem Winkel wie ")"),
+// zeigt auf dem Bildschirm vom Lautsprecher Richtung Raummitte, wächst und verblasst.
+// Abgelaufene Bögen werden entfernt.
+function animateWaves(group, waves, camera, now) {
+  for (let i = waves.length - 1; i >= 0; i--) {
+    const wave = waves[i]
+    const progress = (now - wave.start) / WAVE_LIFE // 0 = Start … 1 = vorbei
+    if (progress >= 1) {
+      group.remove(wave.mesh)
+      wave.mesh.material.dispose()
+      waves.splice(i, 1)
+      continue
+    }
+    wave.mesh.visible = progress >= 0
+    if (progress < 0) continue // dieser Bogen startet noch etwas später
+
+    // Richtung auf dem Bildschirm: Lautsprecher und Raummitte projizieren
+    const a = wave.origin.clone().project(camera)
+    const b = wave.target.clone().project(camera)
+    const angle = Math.atan2(b.y - a.y, (b.x - a.x) * camera.aspect)
+
+    wave.mesh.position.copy(wave.origin)
+    wave.mesh.quaternion.copy(camera.quaternion) // flach zur Kamera
+    wave.mesh.rotateZ(angle) // Bogen öffnet sich in Richtung Raummitte
+    wave.mesh.scale.setScalar(MathUtils.lerp(0.12, WAVE_MAX_RADIUS, progress))
+    wave.mesh.material.opacity = (1 - progress) * 0.9
+  }
+}
+
 // Kamera im Raum leicht zittern lassen (kleine zufällige Drehung)
 function jitterCamera(camera, amount) {
   if (amount <= 0) return
@@ -558,7 +644,8 @@ function loadProjection(entry, aspects) {
 function updateShake(state, playing, bass, motion, delta) {
   const fromBass = MathUtils.clamp((bass - BASS_THRESHOLD) / (1 - BASS_THRESHOLD), 0, 1)
   const target = playing ? Math.max(VIDEO_BASE_SHAKE, fromBass, motion) : 0
-  state.level = target > state.level ? MathUtils.lerp(state.level, target, 0.6) : MathUtils.damp(state.level, target, 5, delta)
+  const fadeRate = playing ? 5 : SHAKE_FADE_OUT // nach dem Video langsam ausklingen
+  state.level = target > state.level ? MathUtils.lerp(state.level, target, 0.6) : MathUtils.damp(state.level, target, fadeRate, delta)
   return state.level
 }
 
@@ -869,7 +956,9 @@ function startSurround(state, parts, camera, onChange) {
 // onSurroundChange = meldet den Ablauf-Status an die App (für Hinweise)
 // projection       = Name eines Bildes/Videos aus PROJECTIONS (scenes.js) → auf den Leinwänden
 // videoPlaying     = true → Video der aktuellen Szene läuft (Bodenplatte vibriert mit dem Bass)
-// onVideoEnded     = wird aufgerufen, wenn das Video zu Ende ist
+// onVideoEnded     = wird aufgerufen, wenn das Video zu Ende ist (oder bei stopAt anhält)
+// onVideoRumble    = meldet true, sobald die Vibration beginnt (vibrateFrom erreicht),
+//                    und false beim Neustart des Videos
 // lookAround       = im Raum mit der Maus umherschauen (false = Blick fest nach vorne)
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
 // immersive        = true → Kamera steht im Raum, Maus steuert den Blick
@@ -889,6 +978,7 @@ function MIR({
   onImmersiveChange,
   videoPlaying,
   onVideoEnded,
+  onVideoRumble,
   lookAround,
 }) {
   //laden der Datei – useGLTF lädt die .glb-Datei und liefert u.a. die "scene"
@@ -910,6 +1000,8 @@ function MIR({
   const orb = useRef() // schwebender Button
   const orbHalo = useRef() // Material des Lichtrings um den Button
   const orbHovered = useRef(false)
+  const wavesGroup = useRef() // Schallwellen beim Klick auf einen Lautsprecher
+  const waves = useRef([]) // aktive Bögen (siehe spawnWaves / animateWaves)
 
   // Einmalig nach dem Laden vorbereiten (useMemo = nur neu rechnen, wenn sich scene ändert):
   //  - Kopie des Modells, damit wir es frei verschieben können
@@ -1032,12 +1124,14 @@ function MIR({
       if (cancelled) return
       const video = texture.image
       state.video = video
+      state.texture = texture
       if (videoPlaying) {
         state.analyser = connectVideoAudio(video)
         video.onended = () => {
           resetVideo(texture) // zurück aufs Standbild für das nächste Mal
           onVideoEnded?.()
         }
+        if (texture.userData.atPoster) onVideoRumble?.(false) // Neustart: Vibration noch nicht begonnen
         playVideo(texture).catch(() => onVideoEnded?.())
       } else {
         video.pause()
@@ -1046,7 +1140,7 @@ function MIR({
     return () => {
       cancelled = true
     }
-  }, [projection, videoPlaying, wallMaterial, onVideoEnded])
+  }, [projection, videoPlaying, wallMaterial, onVideoEnded, onVideoRumble])
 
   // Szene/Abschnitt verlassen → Video anhalten und auf das Standbild zurücksetzen
   useEffect(() => {
@@ -1055,6 +1149,7 @@ function MIR({
     const state = videoState.current
     return () => {
       state.video = null
+      state.texture = null
       state.analyser = null
       loadProjection(entry, wallMaterial.userData).then(resetVideo)
     }
@@ -1174,7 +1269,8 @@ function MIR({
     // Bodenplatte zittert kräftig, der ganze Raum leicht mit, im Raum auch die Kamera.
     // Ohne Video stehen alle still in Ruheposition.
     const vid = videoState.current
-    const running = vid.video && !vid.video.paused
+    // Vibriert wird nur im Zeitfenster vibrateFrom … stopAt (siehe videoTimeline)
+    const running = vid.texture ? videoTimeline(vid.texture, onVideoRumble, onVideoEnded) : false
     const bass = running && vid.analyser ? bassLevel(vid.analyser) : 0
     const motion = running ? measureMotion((vid.probe ??= {}), vid.video) : 0
     const rumble = updateShake(vid, running, bass, motion, delta)
@@ -1233,6 +1329,9 @@ function MIR({
     // Leuchten der markierten Teile aktualisieren (siehe animateHighlight)
     const pulse = highlight ? pulseLevel(sinceHighlight) : 0
     animateHighlight(parts, highlight, hoveredPart.current, pulse, delta, weights, rumble)
+
+    // Schallwellen der angeklickten Lautsprecher (gleiche Zeitbasis wie beim Anlegen)
+    animateWaves(wavesGroup.current, waves.current, camera, performance.now() / 1000)
   })
 
   // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
@@ -1264,13 +1363,17 @@ function MIR({
   }
 
   // Klick auf einen leuchtenden Lautsprecher: Beep aus dessen Richtung
-  // (relativ zur Kameraansicht, siehe soundDirection) abspielen.
+  // (relativ zur Kameraansicht, siehe soundDirection) abspielen und Schallwellen
+  // vom Lautsprecher in Richtung Raummitte (Augenhöhe) aussenden.
   const onClick = (e) => {
     e.stopPropagation()
     const object = frontHit(e)
     const part = parts.get(object)
     if (part && part.group === highlight && part.group === 'speaker' && clickable()) {
       playSpatialSound(SPEAKER_SOUND, soundDirection(object, camera))
+      const origin = new Box3().setFromObject(object).getCenter(new Vector3())
+      const roomCenter = eye.clone().applyAxisAngle(UP, turntable.current.rotation.y)
+      spawnWaves(wavesGroup.current, waves.current, origin, roomCenter, performance.now() / 1000)
     }
   }
 
@@ -1284,6 +1387,7 @@ function MIR({
       <group ref={turntable} onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick}>
         <primitive object={model} position={offset} />
       </group>
+      <group ref={wavesGroup} />
       <Billboard ref={orb} visible={false} onClick={enterRoom} onPointerMove={onOrbMove} onPointerOut={onOrbOut}>
         <mesh renderOrder={10}>
           <circleGeometry args={[0.36, 48]} />
@@ -1312,6 +1416,7 @@ export default function ModelView({
   hueLights = false,
   videoPlaying = false,
   onVideoEnded,
+  onVideoRumble,
   lookAround = true,
 }) {
   return (
@@ -1340,6 +1445,7 @@ export default function ModelView({
           videoPlaying={videoPlaying}
           lookAround={lookAround}
           onVideoEnded={onVideoEnded}
+          onVideoRumble={onVideoRumble}
           hueLights={hueLights}
         />
       </Suspense>

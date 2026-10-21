@@ -14,6 +14,10 @@
 //       start   – Startzeitpunkt in Sekunden (z.B. um einen Vorspann zu überspringen)
 //       poster  – Zeitpunkt in Sekunden, dessen Bild vor dem Abspielen als Standbild
 //                 gezeigt wird (Standard: start)
+//       vibrateFrom – ab dieser Sekunde vibriert die Bodenplatte (z.B. Rakete im Bild);
+//                     kurz danach fliegt die Kamera in den Raum (Standard: start)
+//       stopAt      – bei dieser Sekunde hält das Video an (z.B. Rakete aus dem Bild);
+//                     Vibration klingt aus, Kamera fliegt zurück (Standard: Videoende)
 //
 // Neue Szene: Datei nach public/scenes/ bzw. public/videos/ legen, hier eintragen
 // und den Namen in sections.js unter projections ergänzen.
@@ -28,7 +32,17 @@ export const PROJECTIONS = {
   // https://pixabay.com/de/videos/raketenstart-nasa-raumschiff-start-7284/
   // (Pixabay-Inhaltslizenz: frei nutzbar, Nennung nicht erforderlich)
   // Standbild bei 3 s: dort liegt ein Vollbild mit viel Bildinhalt.
-  rocket: { src: '/videos/raketenstart.mp4', type: 'video', layout: 'center', start: 0, poster: 3 },
+  // vibrateFrom / stopAt: SCHÄTZWERTE – bitte an das Video anpassen
+  // (Sekunde, in der die Rakete erscheint bzw. das Bild verlässt)
+  rocket: {
+    src: '/videos/raketenstart.mp4',
+    type: 'video',
+    layout: 'center',
+    start: 0,
+    poster: 3,
+    vibrateFrom: 4,
+    stopAt: 19,
+  },
 }
 
 // Eintrag immer als Objekt liefern (Text-Einträge werden zu { src })
