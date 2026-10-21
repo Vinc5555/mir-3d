@@ -84,9 +84,9 @@
   font-weight: 600;
 }
 
-/* ---------- Schalter "Hue Lights" (unten mittig unter dem Modell) ---------- */
+/* ---------- Bedienleiste unter dem Modell: Hue Lights + Szene ---------- */
 
-.hue-toggle {
+.scene-controls {
   position: absolute;
   z-index: 1;
   left: 50%;
@@ -94,11 +94,40 @@
   transform: translateX(-50%); /* nicht "translate" – siehe .sound-hint */
   display: flex;
   align-items: center;
+  gap: 3rem;
+  white-space: nowrap;
+  animation: fade-in 0.6s ease 0.4s both;
+}
+
+/* ein Bedienelement: Beschriftung + Schalter/Symbol */
+.control {
+  display: flex;
+  align-items: center;
   gap: 0.9rem;
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--text);
-  animation: fade-in 0.6s ease 0.4s both;
+}
+
+/* Button "Szene" mit Symbol ▷| (nächste Szene) */
+.scene-button {
+  padding: 0.2rem 0.4rem;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.scene-button svg {
+  color: var(--orange);
+  transition: transform 0.2s;
+}
+.scene-button:hover svg {
+  transform: translateX(3px);
+}
+.scene-button:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
 }
 
 /* Schiebeschalter: Pille mit orangem Rand, Knopf rutscht nach rechts = an */

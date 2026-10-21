@@ -17,13 +17,17 @@ import {
   Color,
   DoubleSide,
   MathUtils,
+  Group,
   Mesh,
+  RingGeometry,
   MeshBasicMaterial,
   SRGBColorSpace,
   TextureLoader,
   Vector3,
+  VideoTexture,
 } from 'three'
-import { audioAllowed, onAudioUnlock, playMovingSound, playSpatialSound } from './spatialSound.js'
+import { sceneEntry } from './scenes.js'
+import { audioAllowed, bassLevel, connectVideoAudio, onAudioUnlock, playMovingSound, playSpatialSound } from './spatialSound.js'
 import { directionFromAngles, speakerWeights } from './phantomSource.js'
 
 // Pfad zur Modell-Datei. Dateien im Ordner "public" sind direkt unter "/" erreichbar,
@@ -45,6 +49,9 @@ const VIEWS = {
   // frontal, leicht von unten: Kamera unter Deckenhöhe, damit man die Beamer
   // sieht (sie hängen knapp unter der Decke und wären von oben verdeckt)
   frontLow: { elevation: MathUtils.degToRad(-5), turn: (-3 * Math.PI) / 4 },
+  // frontal, etwas höher: Blick auf die Bodenplatte. Nicht viel steiler möglich –
+  // sonst verdeckt die Decke den hinteren Teil des Bodens (Blick durch die offene Seite)
+  frontHigh: { elevation: MathUtils.degToRad(25), turn: (-3 * Math.PI) / 4 },
 }
 // Drehgeschwindigkeit in Radiant pro Sekunde (0.25 ≈ eine Umdrehung in 25 s)
 const ROTATION_SPEED = 0.25
@@ -53,10 +60,12 @@ const BASE_FOV = 50 // Sichtwinkel der Kamera von außen (Grad)
 // ---------- Im Raum stehen (Klick auf den schwebenden Button, per sections.js walkIn) ----------
 const EYE_HEIGHT = 1.6 // Augenhöhe im Raum in Metern über dem Boden (auch Höhe des Buttons)
 const IMMERSIVE_FOV = 75 // weiterer Sichtwinkel im Raum (Grad)
+const FLY_DURATION = 3.5 // Dauer des Ein-/Ausflugs in Sekunden
 const LOOK_SPEED = 0.0025 // Drehung des Blicks pro Pixel Mausbewegung (Radiant)
 const MAX_PITCH = MathUtils.degToRad(80) // so weit kann man nach oben/unten schauen
 const ORB_COLOR = '#f79a4b' // Orange wie der Titel
 const UP = new Vector3(0, 1, 0)
+const ORIGIN = new Vector3() // Ruheposition des Drehtellers
 // Anteil der Fläche, die das Modell maximal ausfüllt (0.96 = 2 % Rand je Seite)
 const SCREEN_FILL = 0.96
 
@@ -65,20 +74,39 @@ const ROOM_MESH = 'MIR' // Name des Raum-Objekts (Wände, Boden, Decke) in der .
 const WALL_OPACITY = 0.25 // Deckkraft der Wände, wenn sie durchlässig sind (0 = unsichtbar)
 const WALL_MATERIAL = 1 // Index des Wand-Materials innerhalb des Raum-Objekts
 
-// ---------- Szenen auf den Leinwänden (per sections.js, Feld projection) ----------
-// Panoramabild, das über alle drei Wände läuft (liegt in public/scenes/).
-const PROJECTIONS = {
-  forest: '/scenes/forest.jpg', // Bergsee-Panorama (Unsplash, Rafael Peier), auf 8192 px verkleinert
-}
+// ---------- Szenen auf den Leinwänden (per sections.js, Feld projections) ----------
+// Welche Bilder/Videos es gibt, steht in scenes.js (PROJECTIONS).
 // Ist das Bild höher als die Leinwand, wird oben/unten abgeschnitten. Welcher Teil
 // bleibt? 0 = unterer Bildrand, 0.5 = Mitte, 1 = oberer Bildrand
 const PROJECTION_ALIGN = 0.5
+
+// ---------- Video mit vibrierender Bodenplatte (taktile Wahrnehmung) ----------
+// Automatische Basserkennung: Die Tonspur wird live ausgewertet (tiefe Frequenzen
+// bis ca. 150 Hz). Starker Bass → Bodenplatte wackelt und leuchtet kräftiger –
+// wie die Körperschallwandler im echten MIR, die vom Bass angesteuert werden.
+const BASS_THRESHOLD = 0.45 // ab diesem Basspegel (0…1) beginnt die Vibration
+const PLATE_SHAKE = 0.05 // max. Auslenkung der Bodenplatte in Metern (bewusst übertrieben)
+const ROOM_SHAKE = 0.012 // leichtes Mitwackeln des ganzen Raums in Metern
+const CAMERA_SHAKE = 0.012 // Zittern der Kamera im Raum (Drehwinkel in Radiant)
+const VIDEO_BASE_SHAKE = 0.5 // Grundvibration, solange das Video läuft (0…1); Bass/Ruckeln verstärken
+// Wellen: orange Rahmen, die sich von der Bodenplatte nach außen ausbreiten und verblassen
+const RIPPLE_COUNT = 3 // gleichzeitig sichtbare Wellen
+const RIPPLE_PERIOD = 1.4 // Sekunden, bis sich eine Welle ganz ausgebreitet hat
+const RIPPLE_GROWTH = 1.7 // Endgröße relativ zur Platte (1.7 = 70 % größer)
+// Ruckeln im Bild: Das Video wird pro Bild verkleinert mit dem vorherigen verglichen.
+// Verschiebt sich das Bild ruckartig um MOTION_FULL Pixel (bei 192 px Breite),
+// wackelt die Platte voll. Ruhige Kameraschwenks werden herausgerechnet.
+const MOTION_FULL = 2.5
+const PROBE_WIDTH = 192 // Auflösung der Bewegungsmessung (Höhe passend zum Video)
+const PROBE_MAX_SHIFT = 8 // größte gesuchte Verschiebung in Pixeln
+// Ablauf beim Abspielen: so lange sieht man von außen die Platte wackeln,
+// dann fliegt die Kamera in den Raum (Wert in App.jsx: VIDEO_FLY_IN_DELAY)
 
 // ---------- Hue Lights (Lichtleisten über den Leinwänden, per sections.js hueLights) ----------
 // Die Leisten werfen die Farben vom oberen Bildrand an die Decke ("Ambilight").
 const HUE_SAMPLES = 24 // Farbpunkte entlang aller 3 Wände (8 pro Wand)
 const HUE_BAND = 0.15 // oberster Anteil des sichtbaren Bildes, aus dem die Farben stammen
-const HUE_GLOW_WIDTH = 1.1 // wie weit der Lichtschein von der Wand in den Raum reicht (m)
+const HUE_GLOW_WIDTH = 1 // wie weit der Lichtschein von der Wand in den Raum reicht (m)
 const HUE_SATURATION = 1.3 // Farben etwas satter als im Bild – wirkt wie LED-Licht
 
 // ---------- Hervorheben von Modellteilen (z.B. Lautsprecher) ----------
@@ -86,7 +114,8 @@ const HUE_SATURATION = 1.3 // Farben etwas satter als im Bild – wirkt wie LED-
 // werden können. Erkannt werden sie am Objektnamen aus der .glb-Datei.
 const HIGHLIGHT_GROUPS = {
   speaker: /^(speaker|subwoofer)/i, // speaker1 … speaker9, speaker1.001 …, Subwoofer
-  beamer: /^beamer/i, // für später: Beamer_links / _mitte / _rechts
+  beamer: /^beamer/i, // Beamer_links / _mitte / _rechts
+  floor: /^bodenplatte/i, // Bodenplatte (taktile Wahrnehmung)
 }
 const HIGHLIGHT_COLOR = new Color('#f79a4b') // gleiches Orange wie der Titel (--orange)
 const HOVER_COLOR = new Color('#ff6a00') // kräftigeres Orange beim Hovern
@@ -212,7 +241,9 @@ function splitWalls(mesh) {
   const wallMaterial = mesh.material.clone()
   wallMaterial.transparent = true
   wallMaterial.userData.baseColor = wallMaterial.color.clone() // Wandfarbe ohne Bild
-  wallMaterial.userData.aspect = mapWallUVs(geometry) // Seitenverhältnis der 3 Wände zusammen
+  // Seitenverhältnisse: aspect = 3 Wände zusammen, wallAspect = eine Wand
+  Object.assign(wallMaterial.userData, mapWallUVs(geometry))
+  wallMaterial.userData.geometry = geometry // für Video-Layouts, die eigene UVs brauchen
   wallMaterial.userData.show = 0 // Sichtbarkeit des Bildes 0…1
   mesh.geometry = geometry
   mesh.material = [mesh.material, wallMaterial]
@@ -228,7 +259,11 @@ function splitWalls(mesh) {
 // u = Position entlang des Streifens, v = Höhe (0 = Boden, 1 = Decke).
 // An den Ecken stoßen die Bildteile genau aneinander → durchgehendes Panorama.
 // Jede Wand hat eigene Eckpunkte, daher bekommt jede Wand ihren eigenen Ausschnitt.
-// Rückgabe: Seitenverhältnis des Streifens (Gesamtbreite / Höhe).
+//
+// Zweiter UV-Satz "uv1": läuft auf JEDER Wand einzeln von 0 bis 1 – damit kann
+// ein Video auf allen drei Wänden gleichzeitig vollständig gezeigt werden
+// (Textur mit channel = 1 nutzt uv1 statt uv).
+// Rückgabe: { aspect: Seitenverhältnis des Streifens, wallAspect: einer Wand }
 function mapWallUVs(geometry) {
   geometry.computeBoundingBox()
   const { min, max } = geometry.boundingBox
@@ -239,6 +274,8 @@ function mapWallUVs(geometry) {
   const pos = geometry.attributes.position
   const index = geometry.index.array
   const uv = new Float32Array(pos.count * 2)
+  const uv1 = new Float32Array(pos.count * 2)
+  const wallOf = new Int8Array(pos.count).fill(-1) // je Eckpunkt: 0 links, 1 Rückwand, 2 rechts
   const eps = 0.01
 
   for (let i = 0; i < index.length; i += 3) {
@@ -254,40 +291,284 @@ function mapWallUVs(geometry) {
         wall === 'left' ? z - min.z // von der offenen Seite nach hinten
         : wall === 'back' ? side + (max.x - x) // von links nach rechts
         : side + back + (max.z - z) // von hinten zur offenen Seite
+      const v = (pos.getY(k) - min.y) / height
+      const wallLength = wall === 'back' ? back : side
+      const wallStart = wall === 'left' ? 0 : wall === 'back' ? side : side + back
       uv[2 * k] = along / total
-      uv[2 * k + 1] = (pos.getY(k) - min.y) / height
+      uv[2 * k + 1] = v
+      uv1[2 * k] = (along - wallStart) / wallLength
+      uv1[2 * k + 1] = v
+      wallOf[k] = wall === 'left' ? 0 : wall === 'back' ? 1 : 2
     }
   }
   geometry.setAttribute('uv', new BufferAttribute(uv, 2))
-  return total / height
+  geometry.setAttribute('uv1', new BufferAttribute(uv1, 2))
+  geometry.setAttribute('uv2', new BufferAttribute(new Float32Array(pos.count * 2), 2)) // für Video-Layout 'center'
+  geometry.userData.wallOf = wallOf
+  return { aspect: total / height, wallAspect: side / height }
 }
 
-// Panoramabild laden (einmal pro Datei) und so zuschneiden, dass es den Streifen
-// ohne Verzerrung füllt: Ist das Bild "höher" als der Streifen, wird oben/unten
-// abgeschnitten (PROJECTION_ALIGN), sonst links/rechts (mittig).
-const projectionCache = new Map()
-function loadProjection(url, aspect) {
-  if (!projectionCache.has(url)) {
-    projectionCache.set(
-      url,
-      new TextureLoader().loadAsync(url).then((texture) => {
-        texture.colorSpace = SRGBColorSpace // Farben wie im Original
-        texture.anisotropy = 8 // schärfer bei schrägem Blick auf die Seitenwände
-        const imageAspect = texture.image.width / texture.image.height
-        if (imageAspect < aspect) {
-          const part = imageAspect / aspect // sichtbarer Anteil der Bildhöhe
-          texture.repeat.set(1, part)
-          texture.offset.set(0, (1 - part) * PROJECTION_ALIGN)
-        } else {
-          const part = aspect / imageAspect // sichtbarer Anteil der Bildbreite
-          texture.repeat.set(part, 1)
-          texture.offset.set((1 - part) / 2, 0)
-        }
-        return texture
-      }),
-    )
+// Ausschnitt so wählen, dass die Textur eine Fläche mit Seitenverhältnis target
+// ohne Verzerrung füllt: Ist sie "höher", wird oben/unten abgeschnitten
+// (PROJECTION_ALIGN), sonst links/rechts (mittig).
+function cropToAspect(texture, sourceAspect, target) {
+  if (sourceAspect < target) {
+    const part = sourceAspect / target // sichtbarer Anteil der Höhe
+    texture.repeat.set(1, part)
+    texture.offset.set(0, (1 - part) * PROJECTION_ALIGN)
+  } else {
+    const part = target / sourceAspect // sichtbarer Anteil der Breite
+    texture.repeat.set(part, 1)
+    texture.offset.set((1 - part) / 2, 0)
   }
-  return projectionCache.get(url)
+}
+
+// Layout 'center': Video auf der Rückwand, Seitenwände zeigen den Randstreifen.
+// Eigener UV-Satz "uv2" (Textur mit channel = 2):
+//   Rückwand    – das Video, links/rechts so weit beschnitten, dass es ohne
+//                 Verzerrung passt (margin = abgeschnittener Anteil je Seite)
+//   Seitenwände – genau dieser abgeschnittene Rand (mind. MIN_EDGE breit), in die
+//                 Breite gezogen. An der Ecke schließt er nahtlos an die Rückwand an.
+const MIN_EDGE = 0.04 // Mindestbreite des Randstreifens (Anteil der Videobreite)
+function mapCenterVideoUVs(geometry, videoAspect, wallAspect) {
+  const { wallOf } = geometry.userData // je Eckpunkt: 0 = links, 1 = Rückwand, 2 = rechts
+  const uv1 = geometry.attributes.uv1 // läuft auf jeder Wand von 0 bis 1
+  const margin = Math.max(0, (1 - wallAspect / videoAspect) / 2)
+  const edge = Math.max(margin, MIN_EDGE)
+  // Ist das Video "höher" als die Wand, oben/unten gleichmäßig beschneiden
+  const vPart = Math.min(1, videoAspect / wallAspect)
+  const uv2 = new Float32Array(uv1.count * 2)
+  for (let k = 0; k < uv1.count; k++) {
+    const local = uv1.getX(k)
+    const u =
+      wallOf[k] === 0 ? margin - edge + local * edge // links: Rand bis zur Ecke
+      : wallOf[k] === 1 ? margin + local * (1 - 2 * margin) // Rückwand: das Video
+      : wallOf[k] === 2 ? 1 - margin + local * edge // rechts: von der Ecke weg
+      : 0
+    uv2[2 * k] = MathUtils.clamp(u, 0, 1)
+    uv2[2 * k + 1] = (1 - vPart) / 2 + uv1.getY(k) * vPart
+  }
+  geometry.setAttribute('uv2', new BufferAttribute(uv2, 2))
+}
+
+// Video als Textur vorbereiten: <video>-Element erzeugen, ggf. an den Startzeitpunkt
+// springen und warten, bis das erste Bild da ist (wird dann auf den Wänden gezeigt).
+function loadVideo(entry, aspects) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video')
+    video.src = entry.src
+    video.playsInline = true // auf Handys nicht ins Vollbild springen
+    video.preload = 'auto'
+    video.addEventListener('error', () => reject(video.error), { once: true })
+
+    const finish = () => {
+      const texture = new VideoTexture(video) // aktualisiert sich beim Abspielen selbst
+      texture.colorSpace = SRGBColorSpace
+      const videoAspect = video.videoWidth / video.videoHeight
+      if (entry.layout === 'perWall') {
+        texture.channel = 1 // uv1: ganzes Video auf jeder Wand
+        cropToAspect(texture, videoAspect, aspects.wallAspect)
+      } else if (entry.layout === 'center') {
+        texture.channel = 2 // uv2: Video auf der Rückwand, Ränder auf den Seitenwänden
+        mapCenterVideoUVs(aspects.geometry, videoAspect, aspects.wallAspect)
+      } else {
+        cropToAspect(texture, videoAspect, aspects.aspect) // als Panorama über alle Wände
+      }
+      texture.userData.entry = entry
+      texture.userData.atPoster = true // steht auf dem Standbild (nicht mitten im Video)
+      // Wichtig: Eine Video-Textur aktualisiert sich von selbst nur, während das Video
+      // läuft. Bei einem pausierten Video (Standbild, Zurückspulen) muss das neue Bild
+      // ausdrücklich hochgeladen werden – sonst bleiben die Wände schwarz.
+      texture.needsUpdate = true
+      video.addEventListener('seeked', () => (texture.needsUpdate = true))
+      resolve(texture)
+    }
+
+    // Erst wenn ein Bild da ist, die Textur anlegen. Standbild (poster) bzw. Start > 0:
+    // zuerst dorthin springen ("seeked"), sonst reicht das erste Bild ("loadeddata").
+    const first = entry.poster ?? entry.start ?? 0
+    if (first > 0) {
+      video.addEventListener(
+        'loadedmetadata',
+        () => {
+          video.addEventListener('seeked', finish, { once: true })
+          video.currentTime = first
+        },
+        { once: true },
+      )
+    } else {
+      video.addEventListener('loadeddata', finish, { once: true })
+    }
+  })
+}
+
+// Video auf das Standbild zurücksetzen (nach dem Ende oder beim Verlassen)
+function resetVideo(texture) {
+  const { entry } = texture.userData
+  texture.image.pause()
+  texture.image.currentTime = entry.poster ?? entry.start ?? 0
+  texture.userData.atPoster = true
+}
+
+// Video abspielen – vom Standbild aus zuerst an den eigentlichen Anfang springen,
+// nach einer Pause einfach weiterlaufen lassen
+function playVideo(texture) {
+  const { entry } = texture.userData
+  if (texture.userData.atPoster) {
+    texture.image.currentTime = entry.start ?? 0
+    texture.userData.atPoster = false
+  }
+  return texture.image.play()
+}
+
+// Wellen um die Bodenplatte: RIPPLE_COUNT quadratische Rahmen, flach knapp über
+// dem Boden. Ein Ring mit 4 Segmenten ist ein Quadrat (auf der Spitze) – um 45°
+// gedreht liegt er parallel zu den Plattenkanten. Additive Mischung = leuchtet.
+function createRipples(plate) {
+  plate.geometry.computeBoundingBox()
+  const box = plate.geometry.boundingBox
+  const center = box.getCenter(new Vector3()).add(plate.position)
+  const halfSide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2
+  const group = new Group()
+  group.position.set(center.x, plate.position.y + box.min.y + 0.02, center.z)
+  group.userData.baseScale = halfSide / Math.SQRT1_2 // Quadrat genau so groß wie die Platte
+  for (let i = 0; i < RIPPLE_COUNT; i++) {
+    const geometry = new RingGeometry(0.96, 1, 4, 1).rotateZ(Math.PI / 4).rotateX(-Math.PI / 2)
+    const material = new MeshBasicMaterial({
+      color: HIGHLIGHT_COLOR,
+      transparent: true,
+      opacity: 0,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      side: DoubleSide,
+    })
+    const ring = new Mesh(geometry, material)
+    ring.raycast = () => {} // Wellen sollen keine Klicks abfangen
+    group.add(ring)
+  }
+  group.visible = false
+  return group
+}
+
+// Wellen bewegen: Jede Welle wächst von Plattengröße auf RIPPLE_GROWTH und verblasst
+// dabei; die Wellen sind zeitlich versetzt → ständiger Strom nach außen.
+// Helligkeit folgt der Vibrationsstärke (level).
+function animateRipples(group, level, time) {
+  group.visible = level > 0.01
+  if (!group.visible) return
+  group.children.forEach((ring, i) => {
+    const phase = (time / RIPPLE_PERIOD + i / RIPPLE_COUNT) % 1 // 0 = Start … 1 = ganz außen
+    ring.scale.setScalar(group.userData.baseScale * (1 + phase * (RIPPLE_GROWTH - 1)))
+    ring.material.opacity = level * (1 - phase) * 0.9
+  })
+}
+
+// Ruckeln im Videobild messen (0 … 1). Pro neuem Videobild:
+//   1. Bild stark verkleinert in Graustufen auslesen
+//   2. Helligkeit je Zeile und je Spalte aufsummieren ("Profile")
+//   3. Profil mit dem des vorigen Bildes vergleichen: Bei welcher Verschiebung
+//      passen sie am besten zusammen? → Verschiebung in x und y
+//   4. Gleichmäßige Bewegung (Kameraschwenk) herausrechnen – nur das Zittern zählt
+function measureMotion(probe, video) {
+  if (video.currentTime === probe.lastTime) return probe.value // kein neues Bild
+  probe.lastTime = video.currentTime
+  const width = PROBE_WIDTH
+  const height = Math.round((PROBE_WIDTH * video.videoHeight) / video.videoWidth)
+  if (!probe.context) {
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    probe.context = canvas.getContext('2d', { willReadFrequently: true })
+  }
+  probe.context.drawImage(video, 0, 0, width, height)
+  const data = probe.context.getImageData(0, 0, width, height).data
+  const rows = new Float32Array(height)
+  const cols = new Float32Array(width)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const k = (y * width + x) * 4
+      const light = data[k] + data[k + 1] + data[k + 2]
+      rows[y] += light / width
+      cols[x] += light / height
+    }
+  }
+  if (probe.rows) {
+    const dx = bestShift(probe.cols, cols)
+    const dy = bestShift(probe.rows, rows)
+    probe.panX = MathUtils.lerp(probe.panX ?? 0, dx, 0.15) // gleitender Durchschnitt = Schwenk
+    probe.panY = MathUtils.lerp(probe.panY ?? 0, dy, 0.15)
+    const jitter = Math.hypot(dx - probe.panX, dy - probe.panY)
+    probe.value = MathUtils.clamp(jitter / MOTION_FULL, 0, 1)
+  }
+  probe.rows = rows
+  probe.cols = cols
+  return probe.value ?? 0
+}
+
+// Verschiebung (in Pixeln, mit Nachkommastellen), bei der Profil b am besten auf a passt
+function bestShift(a, b) {
+  const errors = []
+  for (let s = -PROBE_MAX_SHIFT; s <= PROBE_MAX_SHIFT; s++) {
+    let sum = 0, count = 0
+    for (let i = PROBE_MAX_SHIFT; i < a.length - PROBE_MAX_SHIFT; i++) {
+      sum += Math.abs(a[i] - b[i + s])
+      count++
+    }
+    errors.push(sum / count)
+  }
+  const best = errors.indexOf(Math.min(...errors))
+  // Feiner als ganze Pixel: Parabel durch den besten Wert und seine Nachbarn legen
+  const [l, m, r] = [errors[best - 1], errors[best], errors[best + 1]]
+  const fine = l !== undefined && r !== undefined && l + r - 2 * m > 0 ? (l - r) / (2 * (l + r - 2 * m)) : 0
+  return best - PROBE_MAX_SHIFT + fine
+}
+
+// Kamera im Raum leicht zittern lassen (kleine zufällige Drehung)
+function jitterCamera(camera, amount) {
+  if (amount <= 0) return
+  camera.rotateX((Math.random() - 0.5) * 2 * amount)
+  camera.rotateY((Math.random() - 0.5) * 2 * amount)
+}
+
+// Bild oder Video laden (einmal pro Datei, danach aus dem Zwischenspeicher).
+// Panoramabilder füllen den Streifen über alle 3 Wände ohne Verzerrung.
+const projectionCache = new Map()
+function loadProjection(entry, aspects) {
+  if (!projectionCache.has(entry.src)) {
+    const promise =
+      entry.type === 'video'
+        ? loadVideo(entry, aspects)
+        : new TextureLoader().loadAsync(entry.src).then((texture) => {
+            texture.colorSpace = SRGBColorSpace // Farben wie im Original
+            texture.anisotropy = 8 // schärfer bei schrägem Blick auf die Seitenwände
+            cropToAspect(texture, texture.image.width / texture.image.height, aspects.aspect)
+            texture.userData.entry = entry
+            return texture
+          })
+    projectionCache.set(entry.src, promise)
+  }
+  return projectionCache.get(entry.src)
+}
+
+// Vibrationsstärke: Solange das Video läuft, mindestens VIDEO_BASE_SHAKE (Dauer-
+// vibration); Basspegel (über BASS_THRESHOLD) und Ruckeln im Videobild (motion)
+// verstärken – der stärkste Wert gewinnt. Ohne Video: Ruhe.
+// Schnell ansteigen, langsamer abklingen – wirkt wie ein nachschwingender Boden.
+function updateShake(state, playing, bass, motion, delta) {
+  const fromBass = MathUtils.clamp((bass - BASS_THRESHOLD) / (1 - BASS_THRESHOLD), 0, 1)
+  const target = playing ? Math.max(VIDEO_BASE_SHAKE, fromBass, motion) : 0
+  state.level = target > state.level ? MathUtils.lerp(state.level, target, 0.6) : MathUtils.damp(state.level, target, 5, delta)
+  return state.level
+}
+
+// Objekt um seine Ruheposition zufällig zittern lassen (amount in Metern)
+function shake(object, rest, amount) {
+  object.position.set(
+    rest.x + (Math.random() - 0.5) * 2 * amount,
+    rest.y + (Math.random() - 0.5) * amount, // vertikal etwas weniger
+    rest.z + (Math.random() - 0.5) * 2 * amount,
+  )
 }
 
 // Kamera für "im Raum stehen": weicher Flug von der Außenansicht (outside) zur
@@ -295,7 +576,8 @@ function loadProjection(url, aspect) {
 // Blickrichtung innen aus yaw (links/rechts) und pitch (hoch/runter); das Blickziel
 // wandert dabei von der Raummitte (Außenansicht) zum Punkt vor den Augen.
 function applyImmersiveCamera(camera, outside, eye, look, k) {
-  const e = k * k * (3 - 2 * k) // "smoothstep": sanft anfahren und abbremsen
+  // "smootherstep": sehr sanft anfahren und abbremsen (keine Ruck-Kanten am Anfang/Ende)
+  const e = k * k * k * (k * (6 * k - 15) + 10)
   const dir = new Vector3(
     Math.sin(look.yaw) * Math.cos(look.pitch),
     Math.sin(look.pitch),
@@ -329,15 +611,16 @@ function pulseLevel(t) {
   return 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / PULSE_PERIOD)
 }
 
-/// Leuchten pro Bild: Aktive Gruppe pulsiert 3x und bleibt dann an, andere blenden aus;
+// Leuchten pro Bild: Aktive Gruppe pulsiert 3x und bleibt dann an, andere blenden aus;
 // das Teil unter der Maus wechselt weich zum kräftigeren Hover-Orange.
 // Während der Surround-Einspielung (weights): Die gerade spielenden Boxen leuchten
 // je nach Anteil voll im kräftigen Orange, die übrigen sind gedimmt.
+// boost (0…1): zusätzliches Aufleuchten der aktiven Gruppe, z.B. Bodenplatte bei Bass.
 // Umsetzung: Grundfarbe → schwarz, Eigenleuchten (emissive) → Orange.
 // toneMapped = false, damit das Orange exakt wie im CSS-Titel erscheint.
 // (Eigene Funktion außerhalb der Komponente, da Three.js-Objekte hier direkt
 // verändert werden – das ist in R3F üblich, React-Regeln gelten dafür nicht.)
-function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights) {
+function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights, boost = 0) {
   const maxWeight = weights ? Math.max(...weights.values()) : 1
   for (const [mesh, part] of parts) {
     const active = part.group === highlight
@@ -350,8 +633,9 @@ function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights) 
 
     const m = part.material
     m.color.copy(part.baseColor).lerp(BLACK, part.level)
-    m.emissive.copy(HIGHLIGHT_COLOR).lerp(HOVER_COLOR, Math.max(part.hover, part.focus))
-    m.emissiveIntensity = part.level * part.dim
+    const kick = active ? boost : 0
+    m.emissive.copy(HIGHLIGHT_COLOR).lerp(HOVER_COLOR, Math.max(part.hover, part.focus, kick))
+    m.emissiveIntensity = part.level * part.dim * (1 + 0.8 * kick)
     const toneMapped = part.level < 0.001 // nur ohne Leuchten normal darstellen
     if (m.toneMapped !== toneMapped) {
       m.toneMapped = toneMapped
@@ -366,13 +650,24 @@ function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights) 
 // (emissiveMap) dargestellt – wie eine Projektion, unabhängig vom Licht.
 // Grundfarbe → schwarz, damit nur das Bild zu sehen ist; toneMapped = false für
 // unverfälschte Farben (nur solange das Bild sichtbar ist).
-function animateWalls(wallMaterial, transparent, showImage, delta) {
+// Szenenwechsel: Ein neu geladenes Bild wartet (pending), bis das alte ausgeblendet
+// ist; dann werden Bild und Hue-Farben getauscht und das neue blendet ein.
+function animateWalls(wallMaterial, transparent, showImage, hueGlow, delta) {
   const target = transparent ? WALL_OPACITY : 1
   wallMaterial.opacity = MathUtils.damp(wallMaterial.opacity, target, 4, delta)
   wallMaterial.depthWrite = wallMaterial.opacity > 0.99
 
   const data = wallMaterial.userData
-  data.show = MathUtils.damp(data.show, showImage && wallMaterial.emissiveMap ? 1 : 0, 3, delta)
+  const swapping = data.pending && data.pending !== wallMaterial.emissiveMap
+  if (swapping && (data.show < 0.02 || !wallMaterial.emissiveMap)) {
+    setProjection(wallMaterial, data.pending)
+    if (!data.pending.isVideoTexture) setHueColors(hueGlow, hueColorsFor(data.pending))
+    data.pending = null
+  } else if (!swapping) {
+    data.pending = null
+  }
+  const visible = showImage && wallMaterial.emissiveMap && !data.pending
+  data.show = MathUtils.damp(data.show, visible ? 1 : 0, data.pending ? 6 : 3, delta)
   wallMaterial.color.copy(data.baseColor).lerp(BLACK, data.show)
   wallMaterial.emissiveIntensity = data.show
   const toneMapped = data.show < 0.001
@@ -508,15 +803,26 @@ function setHueColors(glow, colors) {
   glow.userData.hasColors = true
 }
 
-// Hue Lights weich ein-/ausblenden (nur wenn schon Farben berechnet sind)
-function animateHue(glow, on, delta) {
-  const target = on && glow.userData.hasColors ? 1 : 0
-  glow.material.opacity = MathUtils.damp(glow.material.opacity, target, 3, delta)
+// Hue Lights weich ein-/ausblenden (nur wenn schon Farben berechnet sind).
+// target = Helligkeit im eingeschalteten Zustand. Zusätzlich mit der Sichtbarkeit
+// des Bildes (imageShow) multipliziert → beim Szenenwechsel blendet das Licht mit.
+function animateHue(glow, on, imageShow, delta) {
+  const data = glow.userData
+  const target = on && data.hasColors ? 1 : 0
+  data.level = MathUtils.damp(data.level ?? 0, target, 3, delta)
+  glow.material.opacity = data.level * imageShow
   glow.visible = glow.material.opacity > 0.005
 }
 
-// Geladenes Panoramabild auf das Wand-Material legen (zunächst unsichtbar,
-// eingeblendet wird in animateWalls)
+// Neu geladenes Panoramabild vormerken; getauscht wird in animateWalls, sobald das
+// alte Bild ausgeblendet ist. Die Hue-Farben werden schon jetzt berechnet, damit
+// der Tausch selbst nicht ruckelt.
+function queueProjection(wallMaterial, texture) {
+  if (!texture.isVideoTexture) hueColorsFor(texture) // Hue Lights gibt es nur zu Bildern
+  wallMaterial.userData.pending = texture
+}
+
+// Panoramabild auf das Wand-Material legen (Ein-/Ausblenden in animateWalls)
 function setProjection(wallMaterial, texture) {
   if (wallMaterial.emissiveMap === texture) return
   wallMaterial.emissiveMap = texture
@@ -561,7 +867,10 @@ function startSurround(state, parts, camera, onChange) {
 // transparentWalls = true → Wände werden halbdurchlässig
 // surround         = true → beim Betreten Surround-Einspielung (siehe startSurround)
 // onSurroundChange = meldet den Ablauf-Status an die App (für Hinweise)
-// projection       = Name eines Bildes aus PROJECTIONS (z.B. 'forest') → auf den Leinwänden
+// projection       = Name eines Bildes/Videos aus PROJECTIONS (scenes.js) → auf den Leinwänden
+// videoPlaying     = true → Video der aktuellen Szene läuft (Bodenplatte vibriert mit dem Bass)
+// onVideoEnded     = wird aufgerufen, wenn das Video zu Ende ist
+// lookAround       = im Raum mit der Maus umherschauen (false = Blick fest nach vorne)
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
 // immersive        = true → Kamera steht im Raum, Maus steuert den Blick
 // onImmersiveChange= meldet Betreten (true) / Verlassen (false, z.B. per Esc) an die App
@@ -578,6 +887,9 @@ function MIR({
   walkIn,
   immersive,
   onImmersiveChange,
+  videoPlaying,
+  onVideoEnded,
+  lookAround,
 }) {
   //laden der Datei – useGLTF lädt die .glb-Datei und liefert u.a. die "scene"
   //(alle Objekte des Modells). Das Ergebnis wird zwischengespeichert.
@@ -588,6 +900,8 @@ function MIR({
   const hoveredPart = useRef(null) // Teil unter dem Mauszeiger
   const highlightStart = useRef(null) // Zeitpunkt, ab dem gepulst wird
   const surroundState = useRef({ status: 'idle', token: 0, handle: null, speakers: null })
+  // Laufendes Video: <video>-Element, Bass-Analyser und aktuelle Vibrationsstärke
+  const videoState = useRef({ video: null, analyser: null, level: 0 })
   // Kamera-Zustand: aktueller Höhenwinkel, wofür zuletzt eingepasst wurde, Außenposition
   const cameraState = useRef({ elevation: VIEWS.default.elevation, fittedFor: null, outside: new Vector3() })
   // Im Raum: Fortschritt des Kameraflugs k (0 = außen … 1 = innen) und Blickrichtung
@@ -603,7 +917,7 @@ function MIR({
   //  - alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera sammeln
   //  - markierbare Teile (HIGHLIGHT_GROUPS) finden und vorbereiten
   //  - Wände des Raums mit eigenem (durchlässig schaltbarem) Material versehen
-  const { model, offset, points, parts, room, wallMaterial, eye, hueGlow } = useMemo(() => {
+  const { model, offset, points, parts, room, wallMaterial, eye, hueGlow, plate, plateRest, ripples, screenPitch } = useMemo(() => {
     const model = scene.clone()
     model.updateMatrixWorld(true)
     const center = new Box3().setFromObject(model).getCenter(new Vector3())
@@ -658,7 +972,32 @@ function MIR({
     const roomCenter = roomBox.getCenter(new Vector3())
     const eye = new Vector3(roomCenter.x, roomBox.min.y + EYE_HEIGHT, roomCenter.z).sub(center)
 
-    return { model, offset: model.position.clone().sub(center), points, parts, room, wallMaterial, eye, hueGlow }
+    // Blick beim automatischen Einflug (Video): frontal, aber so weit nach unten
+    // geneigt, dass die Oberkante der Rückwand (Leinwand) genau am oberen Bildrand liegt.
+    // Winkel zur Oberkante (über Augenhöhe) minus halber Sichtwinkel = Neigung.
+    const toTop = Math.atan2(roomBox.max.y - (roomBox.min.y + EYE_HEIGHT), roomBox.max.z - roomCenter.z)
+    const screenPitch = toTop - MathUtils.degToRad(IMMERSIVE_FOV / 2)
+
+    // Bodenplatte + ihre Ruheposition (für die Vibration beim Video) und die Wellen
+    const plate = [...parts].find(([, part]) => part.group === 'floor')?.[0] ?? null
+    const plateRest = plate ? plate.position.clone() : null
+    const ripples = plate ? createRipples(plate) : null
+    if (ripples) plate.parent.add(ripples) // neben (nicht an) die Platte: Wellen zittern nicht mit
+
+    return {
+      screenPitch,
+      ripples,
+      model,
+      offset: model.position.clone().sub(center),
+      points,
+      parts,
+      room,
+      wallMaterial,
+      eye,
+      hueGlow,
+      plate,
+      plateRest,
+    }
   }, [scene])
 
   // Abschnitt gewechselt → Puls neu starten (Startzeit setzt useFrame) und Hover zurücksetzen
@@ -668,21 +1007,58 @@ function MIR({
     document.body.style.cursor = ''
   }, [highlight])
 
-  // Panoramabild für die Leinwände laden, sobald ein Abschnitt eines anzeigt.
+  // Bild/Video für die Leinwände laden, sobald ein Abschnitt eines anzeigt.
   // (Erst bei Bedarf geladen, damit die Seite am Anfang schneller startet.)
   useEffect(() => {
-    const url = PROJECTIONS[projection]
-    if (!url || !wallMaterial) return
+    const entry = sceneEntry(projection)
+    if (!entry || !wallMaterial) return
     let cancelled = false
-    loadProjection(url, wallMaterial.userData.aspect).then((texture) => {
-      if (cancelled) return
-      setProjection(wallMaterial, texture)
-      setHueColors(hueGlow, hueColorsFor(texture)) // Lichtfarben passend zur Szene
+    loadProjection(entry, wallMaterial.userData).then((texture) => {
+      if (!cancelled) queueProjection(wallMaterial, texture) // Tausch + Lichtfarben in animateWalls
     })
     return () => {
       cancelled = true
     }
-  }, [projection, wallMaterial, hueGlow])
+  }, [projection, wallMaterial])
+
+  // Video abspielen / anhalten (Button in der App). Beim ersten Abspielen wird der
+  // Ton über die Web Audio API geleitet, damit der Bass gemessen werden kann.
+  useEffect(() => {
+    const entry = sceneEntry(projection)
+    if (entry?.type !== 'video' || !wallMaterial) return
+    let cancelled = false
+    const state = videoState.current
+    loadProjection(entry, wallMaterial.userData).then((texture) => {
+      if (cancelled) return
+      const video = texture.image
+      state.video = video
+      if (videoPlaying) {
+        state.analyser = connectVideoAudio(video)
+        video.onended = () => {
+          resetVideo(texture) // zurück aufs Standbild für das nächste Mal
+          onVideoEnded?.()
+        }
+        playVideo(texture).catch(() => onVideoEnded?.())
+      } else {
+        video.pause()
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [projection, videoPlaying, wallMaterial, onVideoEnded])
+
+  // Szene/Abschnitt verlassen → Video anhalten und auf das Standbild zurücksetzen
+  useEffect(() => {
+    const entry = sceneEntry(projection)
+    if (entry?.type !== 'video' || !wallMaterial) return
+    const state = videoState.current
+    return () => {
+      state.video = null
+      state.analyser = null
+      loadProjection(entry, wallMaterial.userData).then(resetVideo)
+    }
+  }, [projection, wallMaterial])
 
   // Abschnitt mit Surround betreten → warten, bis die Kamera steht (Start in useFrame).
   // Abschnitt verlassen → Sound sanft ausblenden und alles zurücksetzen.
@@ -701,10 +1077,11 @@ function MIR({
     }
   }, [surround, onSurroundChange])
 
-  // Im Raum: Mausbewegung dreht den Blick. Esc (bzw. Verlust des Pointer Locks,
-  // den der Browser bei Esc selbst aufhebt) beendet die Ansicht.
+  // Im Raum: Mausbewegung dreht den Blick (nur bei lookAround). Esc (bzw. Verlust
+  // des Pointer Locks, den der Browser bei Esc selbst aufhebt) beendet die Ansicht.
   // Pointer Lock = Mauszeiger verschwindet, Bewegungen werden unbegrenzt gemeldet
   // → man kann sich komplett umdrehen. Ohne Lock funktioniert es eingeschränkt auch.
+  // Ohne lookAround (automatischer Einflug beim Video) bleibt der Blick nach vorne.
   useEffect(() => {
     if (!immersive) return
     const canvas = gl.domElement
@@ -712,7 +1089,8 @@ function MIR({
     // Start-Blickrichtung: von der Außenkamera aus in den Raum hinein
     const outside = cameraState.current.outside
     look.yaw = Math.atan2(-outside.x, -outside.z)
-    look.pitch = 0
+    // frei umschauen: geradeaus; automatischer Einflug: Leinwand-Oberkante = oberer Bildrand
+    look.pitch = lookAround ? 0 : screenPitch
 
     const exit = () => onImmersiveChange?.(false)
     const onMove = (e) => {
@@ -722,16 +1100,18 @@ function MIR({
     const onKey = (e) => e.key === 'Escape' && exit()
     const onLockChange = () => document.pointerLockElement !== canvas && exit()
 
-    window.addEventListener('mousemove', onMove)
     window.addEventListener('keydown', onKey)
-    document.addEventListener('pointerlockchange', onLockChange)
+    if (lookAround) {
+      window.addEventListener('mousemove', onMove)
+      document.addEventListener('pointerlockchange', onLockChange)
+    }
     return () => {
-      window.removeEventListener('mousemove', onMove)
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousemove', onMove)
       document.removeEventListener('pointerlockchange', onLockChange)
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     }
-  }, [immersive, gl, onImmersiveChange])
+  }, [immersive, lookAround, gl, onImmersiveChange, screenPitch])
 
   // Klick auf den schwebenden Button: Maus "einfangen" (muss direkt im Klick
   // passieren, sonst erlaubt der Browser es nicht) und Raum-Ansicht starten
@@ -790,13 +1170,29 @@ function MIR({
       cam.fittedFor = key
     }
 
+    // Video läuft: Ruckeln messen – aus dem Ton (Bass) und aus dem Bild (Verwacklung).
+    // Bodenplatte zittert kräftig, der ganze Raum leicht mit, im Raum auch die Kamera.
+    // Ohne Video stehen alle still in Ruheposition.
+    const vid = videoState.current
+    const running = vid.video && !vid.video.paused
+    const bass = running && vid.analyser ? bassLevel(vid.analyser) : 0
+    const motion = running ? measureMotion((vid.probe ??= {}), vid.video) : 0
+    const rumble = updateShake(vid, running, bass, motion, delta)
+    if (plate) shake(plate, plateRest, PLATE_SHAKE * rumble)
+    shake(t, ORIGIN, ROOM_SHAKE * rumble)
+    if (ripples) animateRipples(ripples, rumble, state.clock.elapsedTime)
+
     // Im Raum stehen: Kamera weich zwischen Außenansicht und Augenhöhe bewegen.
     // Der Augenpunkt dreht mit dem Modell (Drehteller) mit.
+    // k läuft gleichmäßig in FLY_DURATION Sekunden von 0 nach 1 (bzw. zurück);
+    // die sanfte Beschleunigung/Bremsung macht applyImmersiveCamera.
     const eyeWorld = eye.clone().applyAxisAngle(UP, t.rotation.y)
     const imm = immersion.current
-    imm.k = MathUtils.damp(imm.k, immersive ? 1 : 0, 2.5, delta)
+    const step = delta / FLY_DURATION
+    imm.k = immersive ? Math.min(1, imm.k + step) : Math.max(0, imm.k - step)
     if (imm.k > 0.001) {
       applyImmersiveCamera(camera, cam.outside, eyeWorld, imm, imm.k)
+      jitterCamera(camera, CAMERA_SHAKE * rumble * imm.k) // Ruckler auch im Blick
       imm.active = true
     } else if (imm.active) {
       imm.active = false // wieder ganz draußen → normale Kamera wiederherstellen
@@ -807,8 +1203,14 @@ function MIR({
     // Schwebender Button in der Raummitte (nur sichtbar, solange man draußen ist)
     animateOrb(orb.current, orbHalo.current, eyeWorld, walkIn && !immersive, orbHovered.current, state.clock.elapsedTime, delta)
 
-    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, Boolean(projection), delta)
-    animateHue(hueGlow, hueLights && Boolean(projection), delta)
+    // Bild/Video auf den Leinwänden erst einblenden, wenn das Hervorheben (3x Pulsieren)
+    // vorbei ist – erst die Platte/Beamer, dann die Leinwand
+    if (highlight && highlightStart.current === null) highlightStart.current = state.clock.elapsedTime
+    const sinceHighlight = highlight ? state.clock.elapsedTime - highlightStart.current : Infinity
+    const highlightDone = sinceHighlight >= (PULSE_COUNT - 0.5) * PULSE_PERIOD
+    const showProjection = Boolean(projection) && highlightDone
+    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, hueGlow, delta)
+    animateHue(hueGlow, hueLights && Boolean(projection), wallMaterial?.userData.show ?? 0, delta)
 
     // Surround: starten, sobald die Kamera in Position ist; während des Abspielens
     // aus dem Fortschritt berechnen, welche Boxen gerade spielen (gleiche Rechnung
@@ -829,9 +1231,8 @@ function MIR({
     }
 
     // Leuchten der markierten Teile aktualisieren (siehe animateHighlight)
-    if (highlight && highlightStart.current === null) highlightStart.current = state.clock.elapsedTime
-    const pulse = highlight ? pulseLevel(state.clock.elapsedTime - highlightStart.current) : 0
-    animateHighlight(parts, highlight, hoveredPart.current, pulse, delta, weights)
+    const pulse = highlight ? pulseLevel(sinceHighlight) : 0
+    animateHighlight(parts, highlight, hoveredPart.current, pulse, delta, weights, rumble)
   })
 
   // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
@@ -909,6 +1310,9 @@ export default function ModelView({
   immersive = false,
   onImmersiveChange,
   hueLights = false,
+  videoPlaying = false,
+  onVideoEnded,
+  lookAround = true,
 }) {
   return (
     // Canvas = die Zeichenfläche. Position der Kamera setzt fitCamera;
@@ -933,6 +1337,9 @@ export default function ModelView({
           walkIn={walkIn}
           immersive={immersive}
           onImmersiveChange={onImmersiveChange}
+          videoPlaying={videoPlaying}
+          lookAround={lookAround}
+          onVideoEnded={onVideoEnded}
           hueLights={hueLights}
         />
       </Suspense>

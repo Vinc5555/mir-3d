@@ -7,11 +7,16 @@
 // Welche Abschnitte es gibt, steht in sections.js.
 // =============================================================================
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ModelView from './ModelView.jsx'
+import { isVideoScene } from './scenes.js'
 import { sections } from './sections.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
+
+// Video in "taktile Wahrnehmung": so lange (ms) sieht man nach "Abspielen" von
+// außen die Platte wackeln, bevor die Kamera in den Raum fliegt
+const VIDEO_FLY_IN_DELAY = 3000
 
 // -----------------------------------------------------------------------------
 // Titel "Mehrsinnlicher Interaktions Raum" mit hervorgehobenen Anfangsbuchstaben.
@@ -88,12 +93,22 @@ function SectionContent({ section }) {
 // Hauptkomponente – wird in main.jsx in die Seite eingehängt.
 // -----------------------------------------------------------------------------
 export default function App() {
-  // Im Raum stehen (Klick auf den schwebenden Button): Maus steuert den Blick,
-  // Infobox/Titel verschwinden. Esc beendet (meldet ModelView zurück).
-  const [immersive, setImmersive] = useState(false)
+  // Im Raum stehen – Infobox/Titel verschwinden, Esc beendet (meldet ModelView zurück).
+  //   'free'      – per Klick auf den schwebenden Button, Maus steuert den Blick
+  //   'cinematic' – automatischer Einflug beim Video, Blick fest auf die Leinwand
+  //   null        – draußen
+  const [immersiveMode, setImmersiveMode] = useState(null)
+  const immersive = immersiveMode !== null
+  const onImmersiveChange = useCallback(
+    (inside) => setImmersiveMode((mode) => (inside ? (mode ?? 'free') : null)),
+    [setImmersiveMode],
+  )
 
   // Schalter "Hue Lights" (Lichtleisten über den Leinwänden) – nur in Abschnitten mit hueLights
   const [hueOn, setHueOn] = useState(false)
+
+  // Nummer der angezeigten Szene in der projections-Liste des Abschnitts
+  const [sceneIndex, setSceneIndex] = useState(0)
 
   // index = Nummer des aktiven Abschnitts (0 = Startseite).
   // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und
@@ -106,6 +121,36 @@ export default function App() {
 
   // Surround-Einspielung: Status meldet ModelView ('waiting', 'blocked', 'playing', 'done', …)
   const [surroundStatus, setSurroundStatus] = useState('idle')
+
+  // Szenen des Abschnitts (z.B. ['forest', 'beach']). % (Rest) hält die Nummer
+  // im gültigen Bereich – der Button zählt einfach hoch und beginnt nach der
+  // letzten Szene wieder bei der ersten. Funktioniert mit beliebig vielen Szenen.
+  const scenes = section.projections ?? []
+  const projection = scenes.length ? scenes[sceneIndex % scenes.length] : null
+  const nextScene = () => setSceneIndex((i) => (i + 1) % scenes.length)
+
+  // Video abspielen: Gespeichert wird die id des Abschnitts, in dem gestartet wurde –
+  // wechselt man den Abschnitt, passt sie nicht mehr und das Video gilt als gestoppt.
+  // useCallback: dieselbe Funktion bei jedem Zeichnen (ModelView reagiert sonst unnötig).
+  const [videoSection, setVideoSection] = useState(null)
+  const hasVideo = isVideoScene(projection)
+  const videoPlaying = hasVideo && videoSection === section.id
+  // Video zu Ende → gestoppt; war man automatisch eingeflogen, geht es wieder raus
+  const onVideoEnded = useCallback(() => {
+    setVideoSection(null)
+    setImmersiveMode((mode) => (mode === 'cinematic' ? null : mode))
+  }, [setVideoSection, setImmersiveMode])
+
+  // Ablauf beim Abspielen: erst VIDEO_FLY_IN_DELAY ms von außen die wackelnde
+  // Platte zeigen, dann automatisch in den Raum fliegen (falls man nicht schon drin ist).
+  // Der Timer wird abgebrochen, wenn das Video vorher gestoppt wird.
+  useEffect(() => {
+    if (!videoPlaying) return
+    const timer = setTimeout(() => setImmersiveMode((mode) => mode ?? 'cinematic'), VIDEO_FLY_IN_DELAY)
+    return () => clearTimeout(timer)
+  }, [videoPlaying])
+
+  const showControls = !immersive && (section.hueLights || scenes.length > 1 || hasVideo)
 
   return (
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
@@ -122,7 +167,8 @@ export default function App() {
           highlight:        welche Modellteile leuchten sollen, z.B. 'speaker'
           transparentWalls: ob die Wände halbdurchlässig sind
           surround:         Rundum-Einspielung beim Betreten
-          projection:       Panoramabild auf den Leinwänden, z.B. 'forest'
+          projection:       aktuelles Bild/Video auf den Leinwänden (aus projections)
+          videoPlaying:     Video läuft → Bodenplatte vibriert mit dem Bass
           walkIn:           schwebender Button → im Raum stehen
           hueLights:        Lichtleisten in den Bildfarben (an/aus per Schalter) */}
       <div className="model-area">
@@ -133,27 +179,72 @@ export default function App() {
           transparentWalls={section.transparentWalls ?? false}
           surround={section.surround ?? false}
           onSurroundChange={setSurroundStatus}
-          projection={section.projection ?? null}
+          projection={projection}
           walkIn={section.walkIn ?? false}
           immersive={immersive}
-          onImmersiveChange={setImmersive}
+          lookAround={immersiveMode === 'free'}
+          onImmersiveChange={onImmersiveChange}
           hueLights={(section.hueLights ?? false) && hueOn}
+          videoPlaying={videoPlaying}
+          onVideoEnded={onVideoEnded}
         />
 
-        {/* Schalter für die Hue Lights – nur in der Außenansicht, nicht im Raum.
-            role="switch" + aria-checked: Screenreader erkennen ihn als An/Aus-Schalter */}
-        {section.hueLights && !immersive && (
-          <div className="hue-toggle">
-            <span id="hue-label">Hue Lights</span>
-            <button
-              className="switch"
-              role="switch"
-              aria-checked={hueOn}
-              aria-labelledby="hue-label"
-              onClick={() => setHueOn((on) => !on)}
-            >
-              <span className="switch-knob" />
-            </button>
+        {/* Bedienleiste unter dem Modell – nur in der Außenansicht, nicht im Raum */}
+        {showControls && (
+          <div className="scene-controls">
+            {/* Schalter Hue Lights.
+                role="switch" + aria-checked: Screenreader erkennen ihn als An/Aus-Schalter */}
+            {section.hueLights && (
+              <div className="control">
+                <span id="hue-label">Hue Lights</span>
+                <button
+                  className="switch"
+                  role="switch"
+                  aria-checked={hueOn}
+                  aria-labelledby="hue-label"
+                  onClick={() => setHueOn((on) => !on)}
+                >
+                  <span className="switch-knob" />
+                </button>
+              </div>
+            )}
+
+            {/* Nächste Szene (nur wenn der Abschnitt mehr als eine hat) */}
+            {scenes.length > 1 && (
+              <button
+                className="control scene-button"
+                onClick={nextScene}
+                aria-label={`Nächste Szene (aktuell ${(sceneIndex % scenes.length) + 1} von ${scenes.length})`}
+              >
+                Szene
+                <svg viewBox="0 0 24 24" width="26" aria-hidden="true">
+                  <path d="M5 4 L17 12 L5 20 Z" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
+                  <line x1="20" y1="4" x2="20" y2="20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+
+            {/* Video abspielen / anhalten (nur wenn die aktuelle Szene ein Video ist).
+                Ein Klick ist nötig: Browser spielen Video mit Ton erst nach einer Nutzeraktion. */}
+            {hasVideo && (
+              <button
+                className="control scene-button"
+                onClick={() => setVideoSection(videoPlaying ? null : section.id)}
+                aria-label={videoPlaying ? 'Video anhalten' : 'Video abspielen'}
+              >
+                Video
+                <svg viewBox="0 0 24 24" width="26" aria-hidden="true">
+                  {videoPlaying ? (
+                    <>
+                      <line x1="8" y1="5" x2="8" y2="19" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                      <line x1="16" y1="5" x2="16" y2="19" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                    </>
+                  ) : (
+                    <path d="M7 4 L19 12 L7 20 Z" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                  )}
+                </svg>
+              </button>
+            )}
           </div>
         )}
 

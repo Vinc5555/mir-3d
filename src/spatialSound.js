@@ -204,3 +204,37 @@ function connectSpeaker(ctx, input, reverb, output, { x, y, z, gain = 1 }) {
   // Hall-Weg:      Eingang → Hallanteil → Hall (gemeinsam für alle Lautsprecher)
   input.connect(reverbSend).connect(reverb)
 }
+
+// ---------- Videoton + Basserkennung ----------
+
+const videoAudio = new WeakMap() // <video> → Analyser (pro Element nur einmal verbinden!)
+
+// Ton eines <video>-Elements über die Web Audio API abspielen und gleichzeitig
+// analysieren. Muss nach einer Nutzeraktion (Klick auf "Abspielen") aufgerufen werden.
+// Rückgabe: AnalyserNode, aus dem bassLevel den Basspegel liest.
+export function connectVideoAudio(video) {
+  audioContext ??= new AudioContext()
+  audioContext.resume()
+  if (!videoAudio.has(video)) {
+    const source = audioContext.createMediaElementSource(video) // Ton läuft ab jetzt hierüber
+    const analyser = new AnalyserNode(audioContext, { fftSize: 2048, smoothingTimeConstant: 0.3 })
+    source.connect(audioContext.destination) // hören
+    source.connect(analyser) // messen
+    videoAudio.set(video, analyser)
+  }
+  return videoAudio.get(video)
+}
+
+// Basspegel 0 … 1: Durchschnitt der Frequenzanteile von ca. 20 bis 150 Hz
+// (Rumpeln, Schritte, Explosionen). Die Frequenzanalyse (FFT) teilt das Spektrum
+// in Bereiche ("Bins") auf – hier werden die untersten davon gemittelt.
+export function bassLevel(analyser) {
+  const data = (analyser.userData ??= new Uint8Array(analyser.frequencyBinCount))
+  analyser.getByteFrequencyData(data)
+  const binWidth = analyser.context.sampleRate / analyser.fftSize // Hz pro Bin
+  const from = Math.max(1, Math.floor(20 / binWidth))
+  const to = Math.max(from + 1, Math.ceil(150 / binWidth))
+  let sum = 0
+  for (let i = from; i < to; i++) sum += data[i]
+  return sum / (to - from) / 255
+}

@@ -14,10 +14,14 @@
 //   rotate – true: Modell dreht sich langsam um sich selbst (Standard: false)
 //   view   – Kamera-Ansicht (siehe VIEWS in ModelView.jsx): 'default' (schräg
 //            von oben, Standard), 'front' (frontal in den Raum) oder
-//            'frontLow' (frontal, leicht von unten – Beamer sichtbar)
+//            'frontLow' (frontal, leicht von unten – Beamer sichtbar) oder
+//            'frontHigh' (frontal, etwas höher – Blick auf die Bodenplatte)
 //   transparentWalls – true: Wände halbdurchlässig (Standard: false)
-//   projection – Panoramabild auf den 3 Leinwänden (siehe PROJECTIONS in
-//                ModelView.jsx), z.B. 'forest'
+//   projections – Liste von Panoramabildern für die 3 Leinwände (Namen aus
+//                 PROJECTIONS in ModelView.jsx), z.B. ['forest', 'beach'].
+//                 Die erste wird zuerst gezeigt; ab 2 Einträgen erscheint der
+//                 Button "Szene", der reihum zur nächsten wechselt. Ist die
+//                 Szene ein Video, erscheint der Button "Video" (Abspielen/Pause).
 //   walkIn – true: pulsierender Button in der Raummitte; Klick → im Raum stehen und
 //            mit der Maus umherschauen (Esc = zurück)
 //   hueLights – true: Schalter "Hue Lights" – Lichtleisten über den Leinwänden
@@ -71,7 +75,7 @@ export const sections = [
     title: 'Visuelle Möglichkeiten',
     view: 'frontLow',
     highlight: 'beamer',
-    projection: 'forest',
+    projections: ['forest', 'beach'],
     walkIn: true,
     hueLights: true,
     info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
@@ -80,6 +84,9 @@ export const sections = [
     id: 'taktil',
     layout: 'info',
     title: 'taktile Wahrnehmung',
+    view: 'frontHigh',
+    highlight: 'floor',
+    projections: ['rocket'], // Video: Bodenplatte vibriert automatisch mit dem Bass
     info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
   },
   {
