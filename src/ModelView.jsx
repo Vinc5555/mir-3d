@@ -21,6 +21,9 @@ import {
   Mesh,
   RingGeometry,
   MeshBasicMaterial,
+  CanvasTexture,
+  Sprite,
+  SpriteMaterial,
   SRGBColorSpace,
   TextureLoader,
   Vector3,
@@ -52,6 +55,8 @@ const VIEWS = {
   // frontal, etwas höher: Blick auf die Bodenplatte. Nicht viel steiler möglich –
   // sonst verdeckt die Decke den hinteren Teil des Bodens (Blick durch die offene Seite)
   frontHigh: { elevation: MathUtils.degToRad(25), turn: (-3 * Math.PI) / 4 },
+  scentview: { elevation: MathUtils.degToRad(5), turn: (-3 * Math.PI) / 4, zoom: 1.3 },
+
 }
 // Drehgeschwindigkeit in Radiant pro Sekunde (0.25 ≈ eine Umdrehung in 25 s)
 const ROTATION_SPEED = 0.25
@@ -143,7 +148,7 @@ const FOCUS_DIM = 0.25 // Leuchtstärke gerade nicht spielender Lautsprecher (sp
 // Punkte ist die gesuchte Entfernung – exakt, ohne Schätzung.
 // elevation = Höhenwinkel der Kamera.
 // -----------------------------------------------------------------------------
-function fitCamera(camera, aspect, points, elevation) {
+function fitCamera(camera, aspect, points, elevation, zoom = 1) {
   camera.fov = BASE_FOV // falls der Raum-Modus den Sichtwinkel verändert hatte
   // Blickrichtung aus dem Höhenwinkel (waagerecht immer aus Richtung (1, ·, 1))
   const dir = new Vector3(Math.cos(elevation) * Math.SQRT1_2, Math.sin(elevation), Math.cos(elevation) * Math.SQRT1_2)
@@ -172,7 +177,7 @@ function fitCamera(camera, aspect, points, elevation) {
     }
   }
 
-  camera.position.copy(dir).multiplyScalar(distance)
+  camera.position.copy(dir).multiplyScalar(distance / zoom)
   camera.lookAt(0, 0, 0)
   camera.near = distance / 100
   camera.far = distance * 10
@@ -610,6 +615,91 @@ function animateWaves(group, waves, camera, now) {
   }
 }
 
+// ---------- Duftwolke (Geruchsausgabe, Button in der App) ----------
+// Viele weiche, halbdurchlässige lila "Schwaden" (Sprites = Bilder, die immer zur
+// Kamera zeigen) quellen aus der Raummitte, dehnen sich aus und verblassen.
+const SCENT_COLOR = '#9a6ad6' // Lila (Lavendel)
+const SCENT_PUFFS = 26 // Anzahl Schwaden pro Klick
+const SCENT_LIFE = 5 // Sekunden, bis eine Wolke verblasst ist
+const SCENT_HEIGHT = 1.3 // Höhe der Wolkenmitte über dem Boden (m)
+const SCENT_START_RADIUS = 0.3 // anfängliche Ausdehnung der Wolke (m)
+const SCENT_END_RADIUS = 1.6 // Ausdehnung am Ende (m) – Raum ist 4 m breit
+const SCENT_OPACITY = 0.4 // Deckkraft einer Schwade auf dem Höhepunkt
+
+// Weicher runder Fleck (innen deckend, nach außen durchsichtig) als Bild für die
+// Schwaden – einmal per Canvas gemalt und für alle wiederverwendet
+let puffTexture = null
+function getPuffTexture() {
+  if (!puffTexture) {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 128
+    const context = canvas.getContext('2d')
+    const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64)
+    gradient.addColorStop(0, 'rgba(255,255,255,1)')
+    gradient.addColorStop(0.4, 'rgba(255,255,255,0.6)')
+    gradient.addColorStop(1, 'rgba(255,255,255,0)')
+    context.fillStyle = gradient
+    context.fillRect(0, 0, 128, 128)
+    puffTexture = new CanvasTexture(canvas)
+  }
+  return puffTexture
+}
+
+// Eine Duftwolke anlegen: SCENT_PUFFS Schwaden mit zufälliger Richtung (eher
+// waagerecht als senkrecht), Größe, Drehung und leicht versetztem Start
+function spawnScent(group, puffs, center, now) {
+  for (let i = 0; i < SCENT_PUFFS; i++) {
+    const direction = new Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).normalize()
+    const sprite = new Sprite(
+      new SpriteMaterial({
+        map: getPuffTexture(),
+        color: SCENT_COLOR,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false, // Schwaden verdecken sich nicht gegenseitig hart
+      }),
+    )
+    sprite.raycast = () => {} // Wolke soll keine Klicks abfangen
+    sprite.visible = false
+    group.add(sprite)
+    puffs.push({
+      sprite,
+      center,
+      direction,
+      start: now + Math.random() * 0.5,
+      size: 0.6 + Math.random() * 0.6,
+      spin: (Math.random() - 0.5) * 1.5,
+      distance: 0.5 + Math.random() * 0.5, // wie weit diese Schwade nach außen wandert (Anteil)
+    })
+  }
+}
+
+// Wolke bewegen: Schwaden quellen schnell auf und werden dann langsamer (ease-out),
+// steigen leicht auf, blenden kurz ein und lange aus. Abgelaufene werden entfernt.
+function animateScent(group, puffs, now) {
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const puff = puffs[i]
+    const progress = (now - puff.start) / SCENT_LIFE // 0 = Start … 1 = verblasst
+    if (progress >= 1) {
+      group.remove(puff.sprite)
+      puff.sprite.material.dispose()
+      puffs.splice(i, 1)
+      continue
+    }
+    puff.sprite.visible = progress >= 0
+    if (progress < 0) continue
+
+    const spread = 1 - Math.pow(1 - progress, 3) // ease-out: erst schnell, dann langsam
+    const radius = MathUtils.lerp(SCENT_START_RADIUS, SCENT_END_RADIUS, spread) * puff.distance
+    puff.sprite.position.copy(puff.center).addScaledVector(puff.direction, radius)
+    puff.sprite.position.y += progress * 0.4 // Duft steigt leicht auf
+    puff.sprite.scale.setScalar(puff.size * (1 + spread * 2.2))
+    const fade = progress < 0.15 ? progress / 0.15 : (1 - progress) / 0.85 // ein- und ausblenden
+    puff.sprite.material.opacity = SCENT_OPACITY * fade
+    puff.sprite.material.rotation = puff.spin * progress
+  }
+}
+
 // Kamera im Raum leicht zittern lassen (kleine zufällige Drehung)
 function jitterCamera(camera, amount) {
   if (amount <= 0) return
@@ -960,6 +1050,7 @@ function startSurround(state, parts, camera, onChange) {
 // onVideoRumble    = meldet true, sobald die Vibration beginnt (vibrateFrom erreicht),
 //                    und false beim Neustart des Videos
 // lookAround       = im Raum mit der Maus umherschauen (false = Blick fest nach vorne)
+// scentRequest     = Zähler; jede Erhöhung lässt eine Duftwolke im Raum erscheinen
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
 // immersive        = true → Kamera steht im Raum, Maus steuert den Blick
 // onImmersiveChange= meldet Betreten (true) / Verlassen (false, z.B. per Esc) an die App
@@ -980,6 +1071,7 @@ function MIR({
   onVideoEnded,
   onVideoRumble,
   lookAround,
+  scentRequest,
 }) {
   //laden der Datei – useGLTF lädt die .glb-Datei und liefert u.a. die "scene"
   //(alle Objekte des Modells). Das Ergebnis wird zwischengespeichert.
@@ -1002,6 +1094,8 @@ function MIR({
   const orbHovered = useRef(false)
   const wavesGroup = useRef() // Schallwellen beim Klick auf einen Lautsprecher
   const waves = useRef([]) // aktive Bögen (siehe spawnWaves / animateWaves)
+  const scentGroup = useRef() // Duftwolken
+  const scentPuffs = useRef([]) // aktive Schwaden (siehe spawnScent / animateScent)
 
   // Einmalig nach dem Laden vorbereiten (useMemo = nur neu rechnen, wenn sich scene ändert):
   //  - Kopie des Modells, damit wir es frei verschieben können
@@ -1009,7 +1103,7 @@ function MIR({
   //  - alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera sammeln
   //  - markierbare Teile (HIGHLIGHT_GROUPS) finden und vorbereiten
   //  - Wände des Raums mit eigenem (durchlässig schaltbarem) Material versehen
-  const { model, offset, points, parts, room, wallMaterial, eye, hueGlow, plate, plateRest, ripples, screenPitch } = useMemo(() => {
+  const { model, offset, points, parts, room, wallMaterial, eye, hueGlow, plate, plateRest, ripples, screenPitch, scentCenter } = useMemo(() => {
     const model = scene.clone()
     model.updateMatrixWorld(true)
     const center = new Box3().setFromObject(model).getCenter(new Vector3())
@@ -1070,6 +1164,9 @@ function MIR({
     const toTop = Math.atan2(roomBox.max.y - (roomBox.min.y + EYE_HEIGHT), roomBox.max.z - roomCenter.z)
     const screenPitch = toTop - MathUtils.degToRad(IMMERSIVE_FOV / 2)
 
+    // Mitte der Duftwolke: Raummitte, SCENT_HEIGHT über dem Boden (Drehteller-Koordinaten)
+    const scentCenter = new Vector3(roomCenter.x, roomBox.min.y + SCENT_HEIGHT, roomCenter.z).sub(center)
+
     // Bodenplatte + ihre Ruheposition (für die Vibration beim Video) und die Wellen
     const plate = [...parts].find(([, part]) => part.group === 'floor')?.[0] ?? null
     const plateRest = plate ? plate.position.clone() : null
@@ -1078,6 +1175,7 @@ function MIR({
 
     return {
       screenPitch,
+      scentCenter,
       ripples,
       model,
       offset: model.position.clone().sub(center),
@@ -1154,6 +1252,14 @@ function MIR({
       loadProjection(entry, wallMaterial.userData).then(resetVideo)
     }
   }, [projection, wallMaterial])
+
+  // Duft-Button geklickt (Zähler erhöht) → Duftwolke in der Raummitte erscheinen lassen.
+  // Die Raummitte dreht mit dem Modell (Drehteller) mit.
+  useEffect(() => {
+    if (!scentRequest) return
+    const center = scentCenter.clone().applyAxisAngle(UP, turntable.current.rotation.y)
+    spawnScent(scentGroup.current, scentPuffs.current, center, performance.now() / 1000)
+  }, [scentRequest, scentCenter])
 
   // Abschnitt mit Surround betreten → warten, bis die Kamera steht (Start in useFrame).
   // Abschnitt verlassen → Sound sanft ausblenden und alles zurücksetzen.
@@ -1251,16 +1357,20 @@ function MIR({
       turnSettled = Math.abs(t.rotation.y - goal) < 0.01
     }
 
-    // Höhenwinkel weich zur Ansicht führen
+    // Höhenwinkel und Zoom weich zur Ansicht führen (Zoom: 1 = ganzes Modell, wenn
+    // in der Ansicht nichts angegeben ist)
     const cam = cameraState.current
     cam.elevation = MathUtils.damp(cam.elevation, target.elevation, 2, delta)
     if (Math.abs(cam.elevation - target.elevation) < 1e-4) cam.elevation = target.elevation
+    const targetZoom = target.zoom ?? 1
+    cam.zoom = MathUtils.damp(cam.zoom ?? 1, targetZoom, 2, delta)
+    if (Math.abs(cam.zoom - targetZoom) < 1e-4) cam.zoom = targetZoom
 
-    // Kamera nur neu einpassen, wenn sich Höhenwinkel oder Fenstergröße geändert haben
+    // Kamera nur neu einpassen, wenn sich Höhenwinkel, Zoom oder Fenstergröße geändert haben
     const aspect = size.width / size.height
-    const key = `${cam.elevation}|${aspect}`
+    const key = `${cam.elevation}|${cam.zoom}|${aspect}`
     if (cam.fittedFor !== key) {
-      fitCamera(camera, aspect, points, cam.elevation)
+      fitCamera(camera, aspect, points, cam.elevation, cam.zoom)
       cam.outside.copy(camera.position) // Außenposition merken (Start/Ziel des Raum-Flugs)
       cam.fittedFor = key
     }
@@ -1332,6 +1442,7 @@ function MIR({
 
     // Schallwellen der angeklickten Lautsprecher (gleiche Zeitbasis wie beim Anlegen)
     animateWaves(wavesGroup.current, waves.current, camera, performance.now() / 1000)
+    animateScent(scentGroup.current, scentPuffs.current, performance.now() / 1000)
   })
 
   // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
@@ -1388,6 +1499,7 @@ function MIR({
         <primitive object={model} position={offset} />
       </group>
       <group ref={wavesGroup} />
+      <group ref={scentGroup} />
       <Billboard ref={orb} visible={false} onClick={enterRoom} onPointerMove={onOrbMove} onPointerOut={onOrbOut}>
         <mesh renderOrder={10}>
           <circleGeometry args={[0.36, 48]} />
@@ -1418,6 +1530,7 @@ export default function ModelView({
   onVideoEnded,
   onVideoRumble,
   lookAround = true,
+  scentRequest = 0,
 }) {
   return (
     // Canvas = die Zeichenfläche. Position der Kamera setzt fitCamera;
@@ -1444,6 +1557,7 @@ export default function ModelView({
           onImmersiveChange={onImmersiveChange}
           videoPlaying={videoPlaying}
           lookAround={lookAround}
+          scentRequest={scentRequest}
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}
           hueLights={hueLights}

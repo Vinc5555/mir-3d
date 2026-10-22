@@ -27,6 +27,7 @@ export const PROJECTIONS = {
   // Panoramabilder, auf 8192 px Breite verkleinert (Unsplash-Lizenz)
   forest: '/scenes/forest.jpg', // Bergsee (Rafael Peier)
   beach: '/scenes/beach.jpg', // Strand (Bernd Dittrich)
+  lavender: '/scenes/lavender.webp', // Lavendelfeld in der Provence (WebP, 2000 px)
 
   // Raketenstart (1280×720, 20 s, mit Ton) – Pixabay, coverr-free-footage,
   // https://pixabay.com/de/videos/raketenstart-nasa-raumschiff-start-7284/

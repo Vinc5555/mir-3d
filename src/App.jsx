@@ -60,7 +60,7 @@ function ScrollHint() {
 // Inhalt eines Abschnitts – je nach Layout etwas anderes:
 //   'text'  → Fließtext mit orangem Label ("Kurzbeschreibung – ...")
 //   'info'  → graue Info-Box mit mehreren Absätzen
-//   sonst   → (Startseite) nur der Scroll-Hinweis
+//   sonst   → (Startseite) nichts – der Scroll-Hinweis steht unten in der Bedienleisten-Zeile
 //
 // { section } in den Klammern ist "Destructuring": Die Komponente bekommt
 // ein Objekt mit Eigenschaften (props) und wir holen uns direkt section heraus.
@@ -87,7 +87,7 @@ function SectionContent({ section }) {
     )
   }
 
-  return <ScrollHint />
+  return null
 }
 
 // -----------------------------------------------------------------------------
@@ -107,6 +107,9 @@ export default function App() {
 
   // Schalter "Hue Lights" (Lichtleisten über den Leinwänden) – nur in Abschnitten mit hueLights
   const [hueOn, setHueOn] = useState(false)
+
+  // Duft-Button: Jeder Klick erhöht den Zähler → ModelView lässt eine Duftwolke erscheinen
+  const [scentRequest, setScentRequest] = useState(0)
 
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts
   const [sceneIndex, setSceneIndex] = useState(0)
@@ -157,7 +160,7 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [videoPlaying, rumbling])
 
-  const showControls = !immersive && (section.hueLights || scenes.length > 1 || hasVideo)
+  const showControls = !immersive && (section.hueLights || scenes.length > 1 || hasVideo || section.scent)
 
   return (
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
@@ -166,8 +169,8 @@ export default function App() {
     // immersive: 3D-Bereich füllt das ganze Fenster, Titel/Infobox blenden aus.
     <main className={`stage layout-${section.layout}${immersive ? ' immersive' : ''}`}>
 
-      {/* 3D-Modell – liegt im Hintergrund (z-index 0) und bleibt die ganze
-          Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird.
+      {/* 3D-Modell – eigener Rasterbereich (mittlere Spalte, siehe App.css). Bleibt die
+          ganze Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird.
           Die Einstellungen kommen aus sections.js:
           rotate:           ob sich das Modell dreht
           view:             Kamera-Ansicht, z.B. 'front'
@@ -195,9 +198,16 @@ export default function App() {
           videoPlaying={videoPlaying}
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}
+          scentRequest={scentRequest}
         />
+      </div>
 
-        {/* Bedienleiste unter dem Modell – nur in der Außenansicht, nicht im Raum */}
+      {/* Zeile unter dem Modell (eigener Rasterbereich, überdeckt das Modell nie):
+          Bedienleiste, Hinweise zum Surround-Sound bzw. Scroll-Hinweis der Startseite */}
+      <div className="stage-footer">
+        {section.layout === 'intro' && <ScrollHint />}
+
+        {/* Bedienleiste – nur in der Außenansicht, nicht im Raum */}
         {showControls && (
           <div className="scene-controls">
             {/* Schalter Hue Lights.
@@ -232,6 +242,32 @@ export default function App() {
               </button>
             )}
 
+            {/* Duft ausgeben: Kreis mit Nase und Duftlinien (orange) → Duftwolke im Raum */}
+            {section.scent && (
+              <button className="scent-button" onClick={() => setScentRequest((n) => n + 1)} aria-label="Duft ausgeben">
+                <svg viewBox="0 0 48 48" width="52" aria-hidden="true">
+                  <circle cx="24" cy="24" r="21.5" fill="none" stroke="currentColor" strokeWidth="3" />
+                  {/* Nase: Nasenrücken links/rechts und Nasenflügel unten */}
+                  <path
+                    d="M20.5 11 C20.5 16 18.5 19.5 16.5 22 C14.6 24.4 15.6 27.6 18.4 27.3 C20 27.1 21 28.6 22.6 29 C23.6 29.2 24.4 29.2 25.4 29 C27 28.6 28 27.1 29.6 27.3 C32.4 27.6 33.4 24.4 31.5 22 C29.5 19.5 27.5 16 27.5 11"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {/* Duftlinien, die aus der Nase strömen */}
+                  <path
+                    d="M19.5 31.5 C17.5 33.5 19.5 35 17.5 37.5 M23.5 32 C21.5 34.5 23.5 36.5 21 39.5 M27.5 31.5 C25.5 33.5 27.5 35 25.5 37.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            )}
+
             {/* Video abspielen / anhalten (nur wenn die aktuelle Szene ein Video ist).
                 Ein Klick ist nötig: Browser spielen Video mit Ton erst nach einer Nutzeraktion. */}
             {hasVideo && (
@@ -256,7 +292,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Hinweise zur Surround-Einspielung unten über dem Modell:
+        {/* Hinweise zur Surround-Einspielung:
             blockiert → Browser braucht erst einen Klick/Tastendruck (startet dann von selbst),
             läuft → Statusanzeige, fertig → Hinweis auf das Anklicken der Boxen */}
         {section.surround && surroundStatus === 'blocked' && (

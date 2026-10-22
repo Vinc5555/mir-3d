@@ -1,67 +1,137 @@
-/* ---------- Bühne: feste Vollbild-Fläche, Inhalte werden nur getauscht ---------- */
+/* ---------- Bühne: feste Vollbild-Fläche als Raster (CSS Grid) ----------
+
+   Die Seite ist in getrennte Bereiche geteilt, die sich nie überlappen:
+
+     Spalten:  [ Info/Text ]  [ 3D-Modell ]  [ Fortschritt ]
+     Zeilen:   [ Titel – über die ganze Breite              ]
+               [ Info/Text ]  [ 3D-Modell ]  [ Fortschritt ]
+               [ Info/Text ]  [ Bedienleiste / Hinweise    ]
+
+   Das Modell wird in ModelView.jsx automatisch genau in SEINEN Bereich eingepasst –
+   wird das Fenster kleiner, wird das Modell kleiner, statt unter die Infobox zu rutschen.
+   Die Breite der Info-Spalte hängt vom Layout ab (siehe unten) und gleitet beim
+   Abschnittswechsel weich (grid-template-columns/-rows lassen sich animieren). */
 
 .stage {
+  --ease: cubic-bezier(0.65, 0, 0.35, 1);
   position: fixed;
   inset: 0;
   overflow: hidden;
   background: var(--bg);
-}
-
-/* ---------- 3D-Modell: Position je nach Layout ---------- */
-
-/* Die Fläche bleibt immer gleich groß und wird nur per transform verschoben –
-   so gleitet das Modell weich, ohne dass der Canvas bei jedem Frame neu skaliert. */
-.model-area {
-  position: absolute;
-  z-index: 0;
-  top: 17vh; /* knapp unter dem Titel */
-  bottom: 2vh;
-  left: 15%;
-  right: 15%;
+  display: grid;
+  grid-template-columns: 0px 1fr 3.5rem; /* Info | Modell | Fortschritt */
+  grid-template-rows: 17vh 1fr 5.5rem; /* Titel | Hauptbereich | Bedienleiste */
   transition:
-    transform 1.2s cubic-bezier(0.65, 0, 0.35, 1),
-    top 1.2s cubic-bezier(0.65, 0, 0.35, 1),
-    bottom 1.2s cubic-bezier(0.65, 0, 0.35, 1),
-    left 1.2s cubic-bezier(0.65, 0, 0.35, 1),
-    right 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+    grid-template-columns 1.2s var(--ease),
+    grid-template-rows 1.2s var(--ease);
 }
 
-/* nur verschieben, nicht skalieren: Die Modellgröße wird in ModelView.jsx
-   exakt auf die Fläche berechnet (scale würde diese Messung verfälschen) */
-.layout-text .model-area {
-  transform: translateX(22vw);
+/* Breite der Info-Spalte je Layout: anteilig, aber mit Unter- und Obergrenze
+   (clamp(min, bevorzugt, max)) – auf großen und kleinen Bildschirmen lesbar */
+.layout-intro {
+  grid-template-columns: 0px 1fr 3.5rem; /* Startseite: keine Info-Spalte */
+}
+.layout-text {
+  grid-template-columns: clamp(18rem, 38vw, 34rem) 1fr 3.5rem; /* Fließtext: breiter */
+}
+.layout-info {
+  grid-template-columns: clamp(16rem, 25vw, 24rem) 1fr 3.5rem; /* Info-Box: schmaler */
 }
 
-.layout-info .model-area {
-  transform: translateX(10vw);
+/* Im Raum stehen: Titel, Seitenspalten und Bedienleiste schrumpfen auf 0,
+   das Modell wächst weich auf die ganze Fläche */
+.stage.immersive {
+  grid-template-columns: 0px 1fr 0px;
+  grid-template-rows: 0px 1fr 0px;
+}
+
+/* ---------- Bereiche im Raster ---------- */
+
+/* Titel: oberste Zeile, über alle Spalten */
+.stage-title {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  align-self: center;
+  z-index: 1;
+  padding-inline: 16px;
+  text-align: center;
+  animation: fade-in 0.6s ease both;
+}
+
+/* Info/Text: linke Spalte, über Hauptbereich und Bedienleiste, senkrecht mittig.
+   min-width: 0 → darf mit der Spalte schrumpfen; overflow: hidden → ist die
+   Spalte 0 breit (Startseite), ist auch nichts zu sehen */
+.stage-content {
+  grid-row: 2 / 4;
+  grid-column: 1;
+  align-self: center;
+  justify-self: center;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  padding-inline: clamp(1rem, 2.5vw, 2.5rem);
+  animation: fade-in 0.6s ease 0.1s both;
+}
+
+/* 3D-Modell: mittlere Spalte, Hauptzeile. Der Canvas füllt diesen Bereich ganz.
+   min-width/min-height: 0 → Rasterzellen dürfen kleiner werden als ihr Inhalt */
+.model-area {
+  grid-row: 2;
+  grid-column: 2;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Bedienleiste + Hinweise: unter dem Modell, in der Modellspalte */
+.stage-footer {
+  grid-row: 3;
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Fortschrittsleiste: eigene schmale Spalte rechts, senkrecht mittig */
+.progress {
+  grid-row: 2;
+  grid-column: 3;
+  align-self: center;
+  justify-self: center;
+  z-index: 2;
+  width: 4px;
+  height: 40vh;
+  border-radius: 2px;
+  background: var(--box-bg);
+  overflow: hidden;
+  transition: opacity 0.5s;
+}
+
+.progress-fill {
+  width: 100%;
+  border-radius: 2px;
+  background: var(--orange);
+  transition: height 1.2s var(--ease);
 }
 
 /* ---------- Im Raum stehen (immersive) ---------- */
 
-/* 3D-Bereich füllt das ganze Fenster */
-.stage.immersive .model-area {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  transform: none;
-}
-
-/* Titel, Infobox und Fortschritt ausblenden. Titel/Inhalt haben eine Einblend-
-   Animation, deren Endwert opacity überschreibt – daher eigene Ausblend-Animation. */
+/* Titel und Infobox ausblenden. Sie haben eine Einblend-Animation, deren Endwert
+   opacity überschreibt – daher eine eigene Ausblend-Animation. */
 .stage.immersive .stage-title,
 .stage.immersive .stage-content {
   animation: fade-out 0.5s ease both;
   pointer-events: none;
 }
-.progress {
-  transition: opacity 0.5s;
-}
 .stage.immersive .progress {
   opacity: 0;
 }
 
-/* dezenter Hinweis unten am Rand */
+/* dezenter Hinweis unten am Rand (liegt über dem Raster) */
 .immersive-hint {
   position: absolute;
   z-index: 2;
@@ -84,14 +154,9 @@
   font-weight: 600;
 }
 
-/* ---------- Bedienleiste unter dem Modell: Hue Lights + Szene ---------- */
+/* ---------- Bedienleiste: Hue Lights, Szene, Video, Duft ---------- */
 
 .scene-controls {
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  bottom: 0.5rem;
-  transform: translateX(-50%); /* nicht "translate" – siehe .sound-hint */
   display: flex;
   align-items: center;
   gap: 3rem;
@@ -109,7 +174,7 @@
   color: var(--text);
 }
 
-/* Button "Szene" mit Symbol ▷| (nächste Szene) */
+/* Button "Szene" mit Symbol ▷| (nächste Szene) bzw. "Video" ▶ */
 .scene-button {
   padding: 0.2rem 0.4rem;
   border: none;
@@ -126,6 +191,29 @@
   transform: translateX(3px);
 }
 .scene-button:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
+}
+
+/* Duft-Button: nur das orange Symbol (Kreis mit Nase), wächst beim Hovern,
+   "drückt" sich beim Klicken kurz ein */
+.scent-button {
+  display: flex;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--orange);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+.scent-button:hover {
+  transform: scale(1.08);
+}
+.scent-button:active {
+  transform: scale(0.94);
+}
+.scent-button:focus-visible {
   outline: 2px solid var(--orange);
   outline-offset: 3px;
 }
@@ -162,17 +250,10 @@
   outline-offset: 3px;
 }
 
-/* ---------- Hinweise zur Surround-Einspielung (unten über dem Modell) ---------- */
+/* ---------- Hinweise zur Surround-Einspielung (in der Bedienleisten-Zeile) ---------- */
 
-/* Zentrierung per transform – NICHT per "translate", denn die Einblend-Animation
-   (fade-in) setzt translate selbst und würde die Zentrierung überschreiben. */
 .sound-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 1rem;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 2rem);
+  max-width: 100%;
   padding: 0.5rem 1.1rem;
   border: 2px solid var(--orange-soft);
   border-radius: 999px;
@@ -186,17 +267,6 @@
 }
 
 /* ---------- Überschriften ---------- */
-
-.stage-title {
-  position: absolute;
-  z-index: 1;
-  top: 5vh;
-  left: 0;
-  right: 0;
-  padding-inline: 16px;
-  text-align: center;
-  animation: fade-in 0.6s ease both;
-}
 
 .brand-title {
   display: flex;
@@ -225,22 +295,12 @@
 
 /* ---------- Abschnitts-Inhalte ---------- */
 
-.stage-content {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 6%;
-  transform: translateY(-50%);
-  animation: fade-in 0.6s ease 0.1s both;
-}
-
-/* Kurzbeschreibung gleitet von links herein, parallel zum Modell nach rechts */
+/* Kurzbeschreibung gleitet von links herein */
 .layout-text .stage-content {
-  animation: slide-in 1.2s cubic-bezier(0.65, 0, 0.35, 1) both;
+  animation: slide-in 1.2s var(--ease) both;
 }
 
 .description {
-  max-width: 38vw;
   font-weight: 700;
   font-size: clamp(0.85rem, 1vw, 1rem);
 }
@@ -251,7 +311,8 @@
 }
 
 .info-box {
-  width: 15rem;
+  max-width: 18rem;
+  margin-inline: auto;
   padding: 1.5rem 1.25rem;
   background: var(--box-bg);
   border: 2px solid var(--orange-soft);
@@ -272,14 +333,7 @@
   margin-top: 0.75rem;
 }
 
-/* Scroll-Hinweis auf der Startseite */
-.layout-intro .stage-content {
-  top: auto;
-  bottom: 4vh;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
+/* Scroll-Hinweis auf der Startseite (in der Bedienleisten-Zeile) */
 .scroll-hint {
   display: flex;
   flex-direction: column;
@@ -287,32 +341,11 @@
   gap: 0.25rem;
   color: var(--text);
   font-size: 0.8rem;
+  animation: fade-in 0.6s ease both;
 }
 
 .scroll-hint svg {
   animation: nudge 1.8s ease-in-out infinite;
-}
-
-/* ---------- Senkrechte Fortschrittsleiste rechts ---------- */
-
-.progress {
-  position: absolute;
-  z-index: 2;
-  right: 1.5rem;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4px;
-  height: 40vh;
-  border-radius: 2px;
-  background: var(--box-bg);
-  overflow: hidden;
-}
-
-.progress-fill {
-  width: 100%;
-  border-radius: 2px;
-  background: var(--orange);
-  transition: height 1.2s cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 /* ---------- Animationen ---------- */
@@ -362,39 +395,16 @@
   .stage-title,
   .stage-content,
   .layout-text .stage-content,
+  .scroll-hint,
   .scroll-hint svg {
     animation: none;
   }
 
-  .model-area,
+  .stage,
   .progress-fill {
     transition: none;
   }
 }
 
-/* ---------- Schmale Bildschirme: Inhalt oben, Modell unten ---------- */
-
-@media (max-width: 800px) {
-  .stage .model-area {
-    top: 45vh;
-    bottom: 4vh;
-    left: 0;
-    right: 0;
-    transform: none;
-  }
-
-  .stage:not(.layout-intro) .stage-content {
-    top: 18vh;
-    left: 16px;
-    right: 3rem;
-    transform: none;
-  }
-
-  .description {
-    max-width: none;
-  }
-
-  .info-box {
-    width: auto;
-  }
-}
+/* Handy-Ansicht (schmale Bildschirme): folgt später – dann werden die Spalten
+   per Media Query zu Zeilen untereinander (Titel, Info, Modell, Bedienleiste). */

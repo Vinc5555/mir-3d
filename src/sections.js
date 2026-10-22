@@ -24,6 +24,7 @@
 //                 Szene ein Video, erscheint der Button "Video" (Abspielen/Pause).
 //   walkIn – true: pulsierender Button in der Raummitte; Klick → im Raum stehen und
 //            mit der Maus umherschauen (Esc = zurück)
+//   scent – true: Duft-Button unter dem Modell; Klick → lila Duftwolke im Raum
 //   hueLights – true: Schalter "Hue Lights" – Lichtleisten über den Leinwänden
 //               leuchten in den Farben vom oberen Rand des Panoramabilds
 //   surround – true: beim Betreten läuft der Sound einmal rundum über die Boxen
@@ -93,6 +94,9 @@ export const sections = [
     id: 'geruch',
     layout: 'info',
     title: 'Geruchsausgabe',
+    view: 'scentview',
+    projections: ['lavender'],
+    scent: true, // Button "Duft" → Duftwolke im Raum
     info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
   },
 ]
