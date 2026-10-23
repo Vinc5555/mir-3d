@@ -38,12 +38,13 @@
 import { asset } from './config/assets.js'
 
 export const PROJECTIONS = {
-  // Panoramabilder, auf 8192 px Breite verkleinert (Unsplash-Lizenz)
-  forest: asset('scenes/forest.jpg'), // Bergsee (Rafael Peier)
-  beach: asset('scenes/beach.jpg'), // Strand (Bernd Dittrich)
-  lavender: asset('scenes/lavender.webp'), // Lavendelfeld in der Provence (WebP, 2000 px)
-  desert: asset('scenes/wueste_an_tran.jpg'), // Wüste (An Tran)
-  winter: asset('scenes/winter.jpg'), // Winterwald (Bernd Dittrich), aus winter_bernd_dittrich.jpg verkleinert
+  // Panoramabilder als WebP (Qualität 80, aus den Originalen in 3D_MIR/scenes erzeugt,
+  // max. 8192 px breit). Quellen und Lizenzen: public/CREDITS.md
+  forest: asset('scenes/forest.webp'), // Bergsee
+  beach: asset('scenes/beach.webp'), // Strand
+  lavender: asset('scenes/lavender.webp'), // Lavendelfeld in der Provence (2000 px)
+  desert: asset('scenes/wueste_an_tran.webp'), // Wüste
+  winter: asset('scenes/winter.webp'), // Winterwald
 
   // Raketenstart (1280×720, 20 s, mit Ton) – Pixabay, coverr-free-footage,
   // https://pixabay.com/de/videos/raketenstart-nasa-raumschiff-start-7284/
@@ -59,8 +60,9 @@ export const PROJECTIONS = {
     poster: 3,
     vibrateFrom: 4,
     stopAt: 19,
-    // Startgeräusch: beginnt mit der Vibration, nach 15 s vorbei (die letzten 3 s leiser werdend)
-    sound: { src: asset('sound/raketenstart.wav'), length: 15, fade: 3 },
+    // Startgeräusch: beginnt mit der Vibration, nach 15 s vorbei (die letzten 3 s leiser werdend).
+    // Die MP3 ist auf 15,5 s gekürzt (genutzter Teil + Reserve) – bei längerem length neu kürzen!
+    sound: { src: asset('sound/raketenstart.mp3'), length: 15, fade: 3 },
     // Danach: Wärme → Kälte (je 10 s), dann fliegt die Kamera heraus
     after: [
       // Wüste blendet langsam ein; nach 3 s erscheint das Thermometer, die Temperatur
