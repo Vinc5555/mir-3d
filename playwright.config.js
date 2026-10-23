@@ -1,0 +1,26 @@
+import { defineConfig } from '@playwright/test'
+
+// Browser-Tests (Playwright): Die Seite wird gebaut und mit "vite preview" gestartet –
+// getestet wird also der echte Produktions-Build, nicht der Entwicklungsserver.
+const PORT = 4173
+
+export default defineConfig({
+  testDir: 'tests/e2e',
+  timeout: 90_000, // 3D-Modell und Medien laden; WebGL läuft im Test per Software (langsamer)
+  retries: 0,
+  reporter: [['list'], ['html', { open: 'never' }]], // Bericht in playwright-report/
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    browserName: 'chromium',
+    viewport: { width: 1440, height: 900 },
+    // WebGL ohne echte Grafikkarte: Software-Rendering (SwiftShader) erlauben
+    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    trace: 'retain-on-failure', // bei Fehlschlag: Ablauf zum Nachsehen in playwright-report/
+  },
+  webServer: {
+    command: `npm run build && npm run preview -- --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+  },
+})

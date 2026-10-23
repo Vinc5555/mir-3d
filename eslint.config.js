@@ -5,7 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // Build-Ausgabe und automatisch erzeugte Testberichte nicht prüfen
+  globalIgnores(['dist', 'playwright-report', 'test-results']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -17,5 +18,10 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+  },
+  // Tests und Konfigurationsdateien laufen in Node (nicht im Browser)
+  {
+    files: ['tests/**/*.js', '*.config.js'],
+    languageOptions: { globals: { ...globals.node } },
   },
 ])
