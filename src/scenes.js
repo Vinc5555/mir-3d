@@ -30,17 +30,20 @@
 //                       duration     – Dauer des Schritts
 //                     Während der Abfolge kann man sich im Raum mit der Maus umschauen.
 //
-// Neue Szene: Datei nach public/scenes/ bzw. public/videos/ legen, hier eintragen
-// und den Namen in sections.js unter projections ergänzen.
+// Neue Szene: Datei nach public/scenes/ bzw. public/videos/ legen, hier mit asset()
+// eintragen und den Namen in sections.js unter projections ergänzen.
+// Quelle und Lizenz jeder Datei gehören in public/CREDITS.md.
 // =============================================================================
+
+import { asset } from './config/assets.js'
 
 export const PROJECTIONS = {
   // Panoramabilder, auf 8192 px Breite verkleinert (Unsplash-Lizenz)
-  forest: '/scenes/forest.jpg', // Bergsee (Rafael Peier)
-  beach: '/scenes/beach.jpg', // Strand (Bernd Dittrich)
-  lavender: '/scenes/lavender.webp', // Lavendelfeld in der Provence (WebP, 2000 px)
-  desert: '/scenes/wueste_an_tran.jpg', // Wüste (An Tran)
-  winter: '/scenes/winter.jpg', // Winterwald (Bernd Dittrich), aus winter_bernd_dittrich.jpg verkleinert
+  forest: asset('scenes/forest.jpg'), // Bergsee (Rafael Peier)
+  beach: asset('scenes/beach.jpg'), // Strand (Bernd Dittrich)
+  lavender: asset('scenes/lavender.webp'), // Lavendelfeld in der Provence (WebP, 2000 px)
+  desert: asset('scenes/wueste_an_tran.jpg'), // Wüste (An Tran)
+  winter: asset('scenes/winter.jpg'), // Winterwald (Bernd Dittrich), aus winter_bernd_dittrich.jpg verkleinert
 
   // Raketenstart (1280×720, 20 s, mit Ton) – Pixabay, coverr-free-footage,
   // https://pixabay.com/de/videos/raketenstart-nasa-raumschiff-start-7284/
@@ -49,7 +52,7 @@ export const PROJECTIONS = {
   // vibrateFrom / stopAt: SCHÄTZWERTE – bitte an das Video anpassen
   // (Sekunde, in der die Rakete erscheint bzw. das Bild verlässt)
   rocket: {
-    src: '/videos/raketenstart.mp4',
+    src: asset('videos/raketenstart.mp4'),
     type: 'video',
     layout: 'center',
     start: 0,
@@ -57,7 +60,7 @@ export const PROJECTIONS = {
     vibrateFrom: 4,
     stopAt: 19,
     // Startgeräusch: beginnt mit der Vibration, nach 15 s vorbei (die letzten 3 s leiser werdend)
-    sound: { src: '/sound/raketenstart.wav', length: 15, fade: 3 },
+    sound: { src: asset('sound/raketenstart.wav'), length: 15, fade: 3 },
     // Danach: Wärme → Kälte (je 10 s), dann fliegt die Kamera heraus
     after: [
       // Wüste blendet langsam ein; nach 3 s erscheint das Thermometer, die Temperatur

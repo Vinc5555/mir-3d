@@ -30,6 +30,7 @@ import {
   VideoTexture,
 } from 'three'
 import { sceneEntry } from './scenes.js'
+import { asset } from './config/assets.js'
 import {
   audioAllowed,
   bassLevel,
@@ -42,12 +43,12 @@ import {
 } from './spatialSound.js'
 import { directionFromAngles, speakerWeights } from './phantomSource.js'
 
-// Pfad zur Modell-Datei. Dateien im Ordner "public" sind direkt unter "/" erreichbar,
-// public/assets/3D_MIR.glb also unter /assets/3D_MIR.glb
-const MODEL_PATH = '/assets/3D_MIR.glb'
+// Pfad zur Modell-Datei (public/assets/3D_MIR.glb). asset() setzt den Basis-Pfad
+// der Website davor (siehe src/config/assets.js und vite.config.js).
+const MODEL_PATH = asset('assets/3D_MIR.glb')
 // Sounds (liegen in public/sound/)
-const SPEAKER_SOUND = '/sound/ElevenLabs_Alert_beep_notification.mp3' // Klick auf eine Box
-const SURROUND_SOUND = '/sound/mir_soundsystem.wav' // Rundum-Einspielung beim Betreten
+const SPEAKER_SOUND = asset('sound/ElevenLabs_Alert_beep_notification.mp3') // Klick auf eine Box
+const SURROUND_SOUND = asset('sound/mir_soundsystem.wav') // Rundum-Einspielung beim Betreten
 
 // ---------- Kamera-Ansichten (per sections.js, Feld view) ----------
 // elevation = Höhenwinkel der Kamera über der Waagerechten
