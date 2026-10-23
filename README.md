@@ -69,16 +69,13 @@ MIR_3D/
 ## Inhalte ändern
 
 - **Texte, Reihenfolge und Verhalten der Abschnitte:** [`src/sections.js`](src/sections.js). Die Felder sind am Dateianfang erklärt.
-- **Bilder und Videos für die Leinwände:** Datei nach `public/scenes/` bzw. `public/videos/` legen, in [`src/scenes.js`](src/scenes.js) unter `PROJECTIONS` eintragen und den Namen in `sections.js` unter `projections` ergänzen. Panoramen am besten auf ca. 8192 px Breite verkleinern.
+- **Bilder und Videos für die Leinwände:** Datei nach `public/scenes/` bzw. `public/videos/` legen, in [`src/scenes.js`](src/scenes.js) unter `PROJECTIONS` mit `asset('…')` eintragen und den Namen in `sections.js` unter `projections` ergänzen. Panoramen als **WebP**, höchstens ca. 8192 px breit. Sounds als **MP3**.
 - **Feinwerte** (Geschwindigkeiten, Farben, Stärke der Effekte): als Konstanten am Anfang von [`src/ModelView.jsx`](src/ModelView.jsx).
+
+## Hosting
+
+Die Seite ist rein statisch: `npm run build` erzeugt den Ordner `dist/`, der auf jeden Webserver kopiert werden kann. Liegt die Seite **nicht im Wurzelverzeichnis** der Domain (z. B. GitHub Pages unter `https://<name>.github.io/mir-3d/`), vorher in [`vite.config.js`](vite.config.js) den Wert `base` anpassen (z. B. `base: '/mir-3d/'`) und neu bauen.
 
 ## Medien und Lizenzen
 
-| Datei | Quelle |
-|---|---|
-| `scenes/forest.jpg` | Unsplash, Rafael Peier |
-| `scenes/beach.jpg`, `scenes/winter.jpg` | Unsplash, Bernd Dittrich |
-| `videos/raketenstart.mp4` | Pixabay, coverr-free-footage |
-| `scenes/lavender.webp`, `scenes/wueste_an_tran.jpg`, Sounds | **Quelle/Lizenz noch zu klären** |
-
-Vor einer Veröffentlichung müssen die offenen Lizenzen geklärt sein.
+Quelle und Lizenz jeder Mediendatei stehen in [`public/CREDITS.md`](public/CREDITS.md). Mehrere Punkte sind dort noch als **UNGEKLÄRT** markiert und müssen vor einer Veröffentlichung geklärt werden.
