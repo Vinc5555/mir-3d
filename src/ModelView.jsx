@@ -85,16 +85,13 @@ const SCREEN_FILL = 0.96
 
 // ---------- Raumlicht (z.B. warm/kalt in der Abfolge nach dem Raketenvideo) ----------
 // Farbiges Licht in der Raummitte unter der Decke; färbt Boden, Decke und Platte.
-// Die Leinwand-Bilder werden zusätzlich leicht in dieser Farbe getönt.
 const ROOM_LIGHT_INTENSITY = 5 // Helligkeit des farbigen Raumlichts
 const ROOM_LIGHT_HEIGHT = 2.2 // Höhe der Lichtquelle über dem Boden (m)
-const SCREEN_TINT = 0 // wie stark die Bilder getönt werden (0 = gar nicht, 1 = ganz)
 // Farb-Overlay im Raum (Wärme/Kälte): halbdurchsichtige Farbschicht auf Wänden, Boden
 // und Decke mit Verlauf von oben nach unten – wie eine Wärmebild-Darstellung
 const CLIMATE_OPACITY = 0.45 // Deckkraft des Overlays (0 = unsichtbar, 1 = deckend)
 const CLIMATE_FADE = 1.2 // wie schnell es ein-/ausblendet (kleiner = langsamer)
 const IMAGE_FADE_IN = 1.5 // wie schnell Bilder auf den Leinwänden einblenden (kleiner = langsamer)
-const WHITE = new Color('white')
 
 // ---------- Halbdurchlässige Wände ----------
 const ROOM_MESH = 'MIR' // Name des Raum-Objekts (Wände, Boden, Decke) in der .glb-Datei
@@ -938,8 +935,7 @@ function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights, 
 // unverfälschte Farben (nur solange das Bild sichtbar ist).
 // Szenenwechsel: Ein neu geladenes Bild wartet (pending), bis das alte ausgeblendet
 // ist; dann werden Bild und Hue-Farben getauscht und das neue blendet ein.
-// tint (Farbe oder null): Bild leicht in der Farbe des Raumlichts tönen (warm/kalt).
-function animateWalls(wallMaterial, transparent, showImage, hueGlow, tint, delta) {
+function animateWalls(wallMaterial, transparent, showImage, hueGlow, delta) {
   const target = transparent ? WALL_OPACITY : 1
   wallMaterial.opacity = MathUtils.damp(wallMaterial.opacity, target, 4, delta)
   wallMaterial.depthWrite = wallMaterial.opacity > 0.99
@@ -958,12 +954,6 @@ function animateWalls(wallMaterial, transparent, showImage, hueGlow, tint, delta
   data.show = MathUtils.damp(data.show, visible ? 1 : 0, visible ? IMAGE_FADE_IN : 4, delta)
   wallMaterial.color.copy(data.baseColor).lerp(BLACK, data.show)
   wallMaterial.emissiveIntensity = data.show
-
-  // Tönung: weich zur neuen Farbe gleiten bzw. ausblenden (Bild wieder neutral weiß)
-  data.tintColor ??= new Color('white')
-  if (tint) data.tintColor.lerp(tint, 1 - Math.exp(-3 * delta))
-  data.tint = MathUtils.damp(data.tint ?? 0, tint ? 1 : 0, 3, delta)
-  wallMaterial.emissive.copy(WHITE).lerp(data.tintColor, data.tint * SCREEN_TINT)
   const toneMapped = data.show < 0.001
   if (wallMaterial.toneMapped !== toneMapped) {
     wallMaterial.toneMapped = toneMapped
@@ -1577,7 +1567,7 @@ function MIR({
     const sinceHighlight = highlight ? state.clock.elapsedTime - highlightStart.current : Infinity
     const highlightDone = sinceHighlight >= (PULSE_COUNT - 0.5) * PULSE_PERIOD
     const showProjection = Boolean(projection) && highlightDone
-    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, hueGlow, climateColors?.light ?? null, delta)
+    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, hueGlow, delta)
 
     // Farbiges Raumlicht (warm/kalt) – Position dreht mit dem Modell mit
     animateRoomLight(roomLightRef.current, climateColors?.light ?? null, lightPoint.clone().applyAxisAngle(UP, t.rotation.y), delta)

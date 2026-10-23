@@ -30,18 +30,9 @@ export function useSectionNavigation(count, paused = false) {
   const lockedUntil = useRef(0) // Zeitpunkt, bis zu dem Eingaben ignoriert werden
   const touchStartY = useRef(null) // Y-Position, an der eine Wischgeste begann
 
-  // Direkt zu einem bestimmten Abschnitt springen (z.B. für spätere Buttons).
+  // Einen Schritt vor (direction = 1) oder zurück (direction = -1).
   // Math.min/Math.max begrenzen den Wert auf 0 … count-1.
   // useCallback: Die Funktion wird nur neu erzeugt, wenn sich count ändert.
-  const goTo = useCallback(
-    (target) => {
-      lockedUntil.current = performance.now() + LOCK_MS
-      setIndex(Math.min(count - 1, Math.max(0, target)))
-    },
-    [count],
-  )
-
-  // Einen Schritt vor (direction = 1) oder zurück (direction = -1).
   const step = useCallback(
     (direction) => {
       // Noch in der Sperrzeit? Dann Eingabe ignorieren.
@@ -108,6 +99,6 @@ export function useSectionNavigation(count, paused = false) {
     }
   }, [step, paused]) // Effekt neu ausführen, wenn sich step oder paused ändert
 
-  // Nach außen geben wir den aktuellen Index und die Sprung-Funktion zurück
-  return { index, goTo }
+  // Nach außen geben wir den aktuellen Index zurück
+  return { index }
 }
