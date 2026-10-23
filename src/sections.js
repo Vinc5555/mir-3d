@@ -37,8 +37,6 @@
 //   info   – nur bei 'info': Liste von Absätzen für die Info-Box
 // =============================================================================
 
-import { rotate } from "three/src/nodes/utils/RotateNode.js"
-
 // Platzhaltertexte – später durch echte Inhalte ersetzen
 
 const LOREM_KURZ =
