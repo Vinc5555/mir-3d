@@ -1,16 +1,84 @@
-# React + Vite
+# MIR 3D – Mehrsinnlicher Interaktionsraum
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Interaktive Präsentations-Website für den **Mehrsinnlichen Interaktionsraum (MIR)** der HTW. An einem 3D-Modell des Raums erklärt die Seite in sechs Abschnitten, welche Sinne der Raum anspricht. Gewechselt wird per Mausrad, Pfeiltasten oder Wischen. Die Seite selbst scrollt nicht, es wechselt nur der Inhalt.
 
-Currently, two official plugins are available:
+| Abschnitt | Inhalt |
+|---|---|
+| Start / Kurzbeschreibung | rotierendes 3D-Modell, Einführungstext |
+| Das Soundsystem | 16 Lautsprecher, Surround-Einspielung, Klick auf eine Box spielt einen Ton aus ihrer Richtung (räumlicher Klang, Kopfhörer empfohlen) |
+| Visuelle Möglichkeiten | Panoramen auf den drei Leinwänden, Szenenwechsel, „Hue Lights“, im Raum stehen und umschauen |
+| Taktile Wahrnehmung | Raketenvideo, vibrierende Bodenplatte, danach Wärme/Kälte-Abfolge |
+| Geruchsausgabe | Lavendel-Panorama, Duft-Button mit Duftwolke |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Rein statische Seite ohne Backend und ohne Nutzerdaten. Die Texte sind derzeit noch **Platzhalter (Lorem ipsum)**.
 
-## React Compiler
+> **Status:** Das Projekt wird gerade schrittweise umgebaut. Die Bewertung des Ist-Zustands steht in [`ASSESSMENT.md`](ASSESSMENT.md), Regeln und Fortschritt des Umbaus in [`CLAUDE.md`](CLAUDE.md).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Technik
 
-## Expanding the ESLint configuration
+Vite · React 19 · three.js · [@react-three/fiber](https://r3f.docs.pmnd.rs/) (three.js in React) · [@react-three/drei](https://drei.docs.pmnd.rs/) (Hilfsfunktionen) · Web Audio API · JavaScript
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Starten
+
+Voraussetzung: [Node.js](https://nodejs.org/) (getestet mit Version 24).
+
+```bash
+npm install      # einmalig: Abhängigkeiten installieren
+npm run dev      # Entwicklungsserver starten → http://localhost:5173
+```
+
+Weitere Befehle:
+
+| Befehl | Wirkung |
+|---|---|
+| `npm run build` | fertige Website nach `dist/` bauen |
+| `npm run preview` | den Build lokal ansehen → http://localhost:4173 |
+| `npm run lint` | Code mit ESLint prüfen |
+
+**Windows/PowerShell:** Meldet PowerShell, dass die Ausführung von Skripts deaktiviert ist, `npm.cmd` statt `npm` verwenden (z. B. `npm.cmd run dev`) oder einmalig `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` ausführen.
+
+### Hinweise zur Nutzung
+- **Desktop mit Maus** ist vorgesehen. Eine Handy-Ansicht gibt es noch nicht.
+- **Ton:** Browser spielen Ton erst nach einem Klick oder Tastendruck auf der Seite ab, reines Scrollen reicht nicht. Für den räumlichen Klang Kopfhörer verwenden.
+- **Im Raum stehen:** Mit der Maus umschauen, mit `Esc` zurück.
+
+## Ordnerstruktur
+
+```
+MIR_3D/
+├── index.html                 Einstiegsseite (lädt src/main.jsx)
+├── vite.config.js             Vite-Konfiguration
+├── eslint.config.js           ESLint-Regeln
+├── public/                    Dateien, die unverändert ausgeliefert werden
+│   ├── assets/3D_MIR.glb      3D-Modell des Raums (aus Blender exportiert)
+│   ├── scenes/                Panoramabilder für die Leinwände
+│   ├── sound/                 Sounds (Beep, Surround-Einspielung, Raketenstart)
+│   └── videos/                Videos für die Leinwände
+└── src/
+    ├── main.jsx               startet die React-App
+    ├── App.jsx                Seitenaufbau: Raster, Titel, Infobox, Bedienleiste, Abläufe
+    ├── App.css / index.css    Layout (CSS Grid) und Gestaltung
+    ├── ModelView.jsx          die komplette 3D-Szene (Modell, Kamera, Effekte, Animationen)
+    ├── sections.js            Inhalte und Einstellungen der Abschnitte
+    ├── scenes.js              Bilder, Videos und Abläufe für die Leinwände
+    ├── spatialSound.js        Audio: räumlicher Klang, Surround, Videoton, Basserkennung
+    ├── phantomSource.js       verteilt einen Klang auf mehrere Lautsprecher (Phantomquelle)
+    └── useSectionNavigation.js  Abschnittswechsel per Mausrad, Tastatur, Wischen
+```
+
+## Inhalte ändern
+
+- **Texte, Reihenfolge und Verhalten der Abschnitte:** [`src/sections.js`](src/sections.js). Die Felder sind am Dateianfang erklärt.
+- **Bilder und Videos für die Leinwände:** Datei nach `public/scenes/` bzw. `public/videos/` legen, in [`src/scenes.js`](src/scenes.js) unter `PROJECTIONS` eintragen und den Namen in `sections.js` unter `projections` ergänzen. Panoramen am besten auf ca. 8192 px Breite verkleinern.
+- **Feinwerte** (Geschwindigkeiten, Farben, Stärke der Effekte): als Konstanten am Anfang von [`src/ModelView.jsx`](src/ModelView.jsx).
+
+## Medien und Lizenzen
+
+| Datei | Quelle |
+|---|---|
+| `scenes/forest.jpg` | Unsplash, Rafael Peier |
+| `scenes/beach.jpg`, `scenes/winter.jpg` | Unsplash, Bernd Dittrich |
+| `videos/raketenstart.mp4` | Pixabay, coverr-free-footage |
+| `scenes/lavender.webp`, `scenes/wueste_an_tran.jpg`, Sounds | **Quelle/Lizenz noch zu klären** |
+
+Vor einer Veröffentlichung müssen die offenen Lizenzen geklärt sein.
