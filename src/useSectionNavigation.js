@@ -61,7 +61,7 @@ export function useSectionNavigation(count, paused = false) {
 
     // --- Tastatur ---
     const onKey = (e) => {
-      // Tasten in Bedienelementen (z.B. Regler im Steuermodul) nicht abfangen
+      // Tasten in Bedienelementen (z.B. Schalter und Buttons der Bedienleiste) nicht abfangen
       if (e.target.closest?.('[role="slider"], [role="button"], button, input')) return
       if (['ArrowDown', 'PageDown', ' '].includes(e.key)) {
         e.preventDefault()
