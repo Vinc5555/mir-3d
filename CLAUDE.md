@@ -15,7 +15,7 @@ Das Projekt wird schrittweise umstrukturiert. **Während des Umbaus werden keine
 
 Fortschritt (nach jedem abgeschlossenen Schritt hier abhaken):
 
-- [ ] Schritt 0 – Aufräumen & sichern
+- [x] Schritt 0 – Aufräumen & sichern
 - [ ] Schritt 1 – Schnelle Gewinne (Schrift, Pfade, Medien)
 - [ ] Schritt 2 – Tests als Sicherheitsnetz
 - [ ] Schritt 3 – Zielarchitektur planen (`ARCHITECTURE.md`)
