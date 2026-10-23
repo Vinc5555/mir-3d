@@ -154,6 +154,37 @@
   font-weight: 600;
 }
 
+/* ---------- Thermometer (Abfolge nach dem Raketenvideo) ---------- */
+
+/* liegt unten mittig über dem Modell, auf einem halbdurchsichtigen hellen Feld */
+.thermometer {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%);
+  padding: 0.6rem 0.8rem;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.75);
+  pointer-events: none;
+  animation: fade-in 0.8s ease both;
+}
+.thermometer svg {
+  display: block;
+  width: clamp(44px, 5vw, 64px);
+  height: auto;
+}
+.thermo-outline {
+  fill: #fff;
+  stroke: #1f1f1f;
+  stroke-width: 4;
+}
+.thermo-tick {
+  stroke: #1f1f1f;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
 /* ---------- Bedienleiste: Hue Lights, Szene, Video, Duft ---------- */
 
 .scene-controls {

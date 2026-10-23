@@ -238,3 +238,46 @@ export function bassLevel(analyser) {
   for (let i = from; i < to; i++) sum += data[i]
   return sum / (to - from) / 255
 }
+
+// ---------- Einfacher Sound mit Ausblenden (z.B. Raketenstart) ----------
+
+// Sound schon vorab laden und dekodieren, damit er später ohne Verzögerung startet
+export async function preloadSound(url) {
+  await getContext()
+  return loadBuffer(url)
+}
+
+// Spielt url ohne Richtung (normales Stereo) ab und blendet am Ende aus:
+//   length – nach so vielen Sekunden ist der Sound zu Ende (Standard: ganze Datei)
+//   fade   – so viele Sekunden davor beginnt das Ausblenden
+// Zusätzlich hängt ein Analyser dran – so kann die Basserkennung (bassLevel)
+// auch diesen Sound auswerten.
+// Rückgabe: { analyser, stop() } – stop blendet vorzeitig in 0,8 s aus.
+export async function playSoundClip(url, { length, fade = 0 } = {}) {
+  const ctx = await getContext()
+  const buffer = await loadBuffer(url)
+  const source = new AudioBufferSourceNode(ctx, { buffer })
+  const volume = new GainNode(ctx)
+  const analyser = new AnalyserNode(ctx, { fftSize: 2048, smoothingTimeConstant: 0.3 })
+  source.connect(volume).connect(ctx.destination)
+  volume.connect(analyser)
+
+  // Lautstärke-Verlauf: voll bis (Ende − fade), dann linear auf 0
+  const start = ctx.currentTime
+  const end = Math.min(length ?? buffer.duration, buffer.duration)
+  volume.gain.setValueAtTime(1, start + Math.max(0, end - fade))
+  volume.gain.linearRampToValueAtTime(0, start + end)
+  source.start(start)
+  source.stop(start + end + 0.05)
+
+  return {
+    analyser,
+    stop() {
+      const now = ctx.currentTime
+      volume.gain.cancelScheduledValues(now)
+      volume.gain.setValueAtTime(volume.gain.value, now)
+      volume.gain.linearRampToValueAtTime(0, now + 0.8)
+      source.stop(now + 0.85)
+    },
+  }
+}

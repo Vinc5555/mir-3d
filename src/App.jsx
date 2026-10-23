@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 import ModelView from './ModelView.jsx'
-import { isVideoScene } from './scenes.js'
+import { CLIMATES, THERMO_COLD, THERMO_HOT, isVideoScene, sceneEntry } from './scenes.js'
 import { sections } from './sections.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 
@@ -52,6 +52,67 @@ function ScrollHint() {
         <polyline points="11,64 20,71 29,64" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <span>Scrollen</span>
+    </div>
+  )
+}
+
+// -----------------------------------------------------------------------------
+// Thermometer: Röhre mit Kugel und Skala. Die Säule (level 0 = kalt … 1 = heiß)
+// gleitet weich zum neuen Wert (CSS-Übergang); die Farbe ergibt sich aus der
+// Temperatur (kalt = blau … heiß = rot).
+// Beim Erscheinen startet die Säule bei THERMO_START und steigt/fällt dann zum
+// eigentlichen Wert – so sieht man die Temperatur steigen.
+// transformBox/transformOrigin: Die Säule wächst von unten nach oben.
+// -----------------------------------------------------------------------------
+const THERMO_START = 0.35
+
+// Anfangszustand der Abfolge nach dem Video: noch nichts sichtbar
+const EMPTY_VIEW = { scene: null, climate: null, temperature: null }
+
+// Zwei Hex-Farben mischen (t = 0 → a, t = 1 → b)
+function mixColors(a, b, t) {
+  const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const [ca, cb] = [channels(a), channels(b)]
+  return `rgb(${ca.map((v, i) => Math.round(v + (cb[i] - v) * t)).join(', ')})`
+}
+
+function Thermometer({ level }) {
+  const [shown, setShown] = useState(THERMO_START)
+  // kurz nach dem Erscheinen bzw. bei jeder Änderung zum Zielwert gleiten
+  // (setTimeout: das Startbild muss erst einmal gezeichnet sein, sonst gibt es keinen Übergang)
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(level), 60)
+    return () => clearTimeout(timer)
+  }, [level])
+  const fill = { fill: mixColors(THERMO_COLD, THERMO_HOT, shown), transition: 'fill 2.5s ease' }
+  return (
+    <div className="thermometer" role="img" aria-label={`Temperatur ${Math.round(level * 100)} %`}>
+      <svg viewBox="0 0 64 128" width="64">
+        {/* Umriss: Röhre + Kugel, die Naht dazwischen weiß übermalt */}
+        <rect x="22" y="8" width="20" height="86" rx="10" className="thermo-outline" />
+        <circle cx="32" cy="102" r="17" className="thermo-outline" />
+        <rect x="24.5" y="82" width="15" height="14" fill="#fff" />
+        {/* Füllung: Kugel + Säule */}
+        <circle cx="32" cy="102" r="11" style={fill} />
+        <rect
+          x="28"
+          y="14"
+          width="8"
+          height="88"
+          rx="4"
+          style={{
+            ...fill,
+            transform: `scaleY(${shown})`,
+            transformBox: 'fill-box',
+            transformOrigin: '50% 100%',
+            transition: 'transform 2.5s ease, fill 2.5s ease',
+          }}
+        />
+        {/* Skala */}
+        {[22, 34, 46, 58, 70].map((y) => (
+          <line key={y} x1="48" y1={y} x2="58" y2={y} className="thermo-tick" />
+        ))}
+      </svg>
     </div>
   )
 }
@@ -130,8 +191,20 @@ export default function App() {
   // im gültigen Bereich – der Button zählt einfach hoch und beginnt nach der
   // letzten Szene wieder bei der ersten. Funktioniert mit beliebig vielen Szenen.
   const scenes = section.projections ?? []
-  const projection = scenes.length ? scenes[sceneIndex % scenes.length] : null
+  const baseProjection = scenes.length ? scenes[sceneIndex % scenes.length] : null
   const nextScene = () => setSceneIndex((i) => (i + 1) % scenes.length)
+
+  // Abfolge nach einem Video (scenes.js: after), z.B. Wüste → Winter.
+  //   sequence     = { section, steps, step } – in welchem Abschnitt, welcher Schritt
+  //   sequenceView = was gerade sichtbar ist: Bild, Raumgefühl, Temperatur. Wird pro
+  //                  Schritt zeitversetzt gesetzt (sceneDelay, climateDelay, …).
+  // Wechselt man den Abschnitt, gilt die Abfolge dort nicht (inSequence = false).
+  const [sequence, setSequence] = useState(null)
+  const [sequenceView, setSequenceView] = useState(EMPTY_VIEW)
+  const inSequence = sequence?.section === section.id
+  const projection = (inSequence && sequenceView.scene) || baseProjection
+  const climate = inSequence && sequenceView.climate ? CLIMATES[sequenceView.climate] : null
+  const temperature = inSequence ? sequenceView.temperature : null
 
   // Video abspielen: Gespeichert wird die id des Abschnitts, in dem gestartet wurde –
   // wechselt man den Abschnitt, passt sie nicht mehr und das Video gilt als gestoppt.
@@ -143,13 +216,47 @@ export default function App() {
   const [rumbling, setRumbling] = useState(false)
   const onVideoRumble = useCallback((active) => setRumbling(active), [setRumbling])
 
-  // Video zu Ende bzw. bei stopAt angehalten → gestoppt; war man automatisch
-  // eingeflogen, fliegt die Kamera auf demselben Weg wieder zurück
+  // Video zu Ende bzw. bei stopAt angehalten → gestoppt. Hat das Video eine Abfolge
+  // (after), startet sie jetzt: Die Kamera bleibt im Raum und man darf sich umschauen
+  // ('free'). Sonst fliegt sie – falls automatisch eingeflogen – wieder zurück.
   const onVideoEnded = useCallback(() => {
     setVideoSection(null)
     setRumbling(false)
-    setImmersiveMode((mode) => (mode === 'cinematic' ? null : mode))
-  }, [setVideoSection, setRumbling, setImmersiveMode])
+    const after = sceneEntry(baseProjection)?.after
+    if (after?.length) {
+      setSequenceView(EMPTY_VIEW)
+      setSequence({ section: section.id, steps: after, step: 0 })
+      setImmersiveMode((mode) => (mode === 'cinematic' ? 'free' : mode))
+    } else {
+      setImmersiveMode((mode) => (mode === 'cinematic' ? null : mode))
+    }
+  }, [setVideoSection, setRumbling, setSequenceView, setSequence, setImmersiveMode, baseProjection, section.id])
+
+  // Abfolge abspielen: Pro Schritt werden Bild, Raumgefühl und Temperatur jeweils
+  // nach ihrer Verzögerung gesetzt; nach der Dauer des Schritts geht es zum nächsten.
+  // Nach dem letzten ist alles vorbei und die Kamera fliegt aus dem Raum.
+  useEffect(() => {
+    if (!sequence) return
+    const step = sequence.steps[sequence.step]
+    const later = (seconds, change) =>
+      setTimeout(() => setSequenceView((view) => ({ ...view, ...change })), (seconds ?? 0) * 1000)
+    const timers = []
+    if (step.scene) timers.push(later(step.sceneDelay, { scene: step.scene }))
+    if (step.climate) timers.push(later(step.climateDelay, { climate: step.climate }))
+    if (step.temperature !== undefined) timers.push(later(step.temperatureDelay, { temperature: step.temperature }))
+    timers.push(
+      setTimeout(() => {
+        if (sequence.step + 1 < sequence.steps.length) {
+          setSequence({ ...sequence, step: sequence.step + 1 })
+        } else {
+          setSequence(null)
+          setSequenceView(EMPTY_VIEW)
+          setImmersiveMode(null)
+        }
+      }, step.duration * 1000),
+    )
+    return () => timers.forEach(clearTimeout)
+  }, [sequence])
 
   // Ablauf: Sobald die Platte vibriert, VIDEO_FLY_IN_DELAY ms von außen zusehen,
   // dann automatisch in den Raum fliegen (falls man nicht schon drin ist).
@@ -199,7 +306,11 @@ export default function App() {
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}
           scentRequest={scentRequest}
+          climate={climate}
         />
+
+        {/* Thermometer während der Abfolge (erscheint mit dem ersten Temperaturwert) */}
+        {temperature !== null && <Thermometer level={temperature} />}
       </div>
 
       {/* Zeile unter dem Modell (eigener Rasterbereich, überdeckt das Modell nie):
@@ -337,9 +448,10 @@ export default function App() {
         <div className="progress-fill" style={{ height: `${(index / (sections.length - 1)) * 100}%` }} />
       </div>
 
-      {/* Hinweis im Raum: dezent unten am Rand */}
+      {/* Hinweis im Raum: dezent unten am Rand (beim freien Umschauen mit Maus-Hinweis) */}
       {immersive && (
         <p className="immersive-hint">
+          {immersiveMode === 'free' && 'Maus bewegen zum Umschauen · '}
           Zum Abbrechen <kbd>Esc</kbd> drücken
         </p>
       )}

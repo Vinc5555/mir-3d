@@ -30,7 +30,16 @@ import {
   VideoTexture,
 } from 'three'
 import { sceneEntry } from './scenes.js'
-import { audioAllowed, bassLevel, connectVideoAudio, onAudioUnlock, playMovingSound, playSpatialSound } from './spatialSound.js'
+import {
+  audioAllowed,
+  bassLevel,
+  connectVideoAudio,
+  onAudioUnlock,
+  playMovingSound,
+  playSoundClip,
+  playSpatialSound,
+  preloadSound,
+} from './spatialSound.js'
 import { directionFromAngles, speakerWeights } from './phantomSource.js'
 
 // Pfad zur Modell-Datei. Dateien im Ordner "public" sind direkt unter "/" erreichbar,
@@ -73,6 +82,19 @@ const UP = new Vector3(0, 1, 0)
 const ORIGIN = new Vector3() // Ruheposition des Drehtellers
 // Anteil der Fläche, die das Modell maximal ausfüllt (0.96 = 2 % Rand je Seite)
 const SCREEN_FILL = 0.96
+
+// ---------- Raumlicht (z.B. warm/kalt in der Abfolge nach dem Raketenvideo) ----------
+// Farbiges Licht in der Raummitte unter der Decke; färbt Boden, Decke und Platte.
+// Die Leinwand-Bilder werden zusätzlich leicht in dieser Farbe getönt.
+const ROOM_LIGHT_INTENSITY = 5 // Helligkeit des farbigen Raumlichts
+const ROOM_LIGHT_HEIGHT = 2.2 // Höhe der Lichtquelle über dem Boden (m)
+const SCREEN_TINT = 0 // wie stark die Bilder getönt werden (0 = gar nicht, 1 = ganz)
+// Farb-Overlay im Raum (Wärme/Kälte): halbdurchsichtige Farbschicht auf Wänden, Boden
+// und Decke mit Verlauf von oben nach unten – wie eine Wärmebild-Darstellung
+const CLIMATE_OPACITY = 0.45 // Deckkraft des Overlays (0 = unsichtbar, 1 = deckend)
+const CLIMATE_FADE = 1.2 // wie schnell es ein-/ausblendet (kleiner = langsamer)
+const IMAGE_FADE_IN = 1.5 // wie schnell Bilder auf den Leinwänden einblenden (kleiner = langsamer)
+const WHITE = new Color('white')
 
 // ---------- Halbdurchlässige Wände ----------
 const ROOM_MESH = 'MIR' // Name des Raum-Objekts (Wände, Boden, Decke) in der .glb-Datei
@@ -700,6 +722,93 @@ function animateScent(group, puffs, now) {
   }
 }
 
+// Farb-Overlay: Kopie der Raumflächen (Wände, Boden, Decke), 2 % nach innen
+// versetzt (sonst flimmern Overlay und Wand), mit einer Farbe pro Eckpunkt.
+// heights: Höhe jedes Eckpunkts 0 (Boden) … 1 (Decke) → Verlauf unten → oben.
+function createClimateOverlay(geometry) {
+  const overlayGeometry = geometry.clone()
+  overlayGeometry.clearGroups() // eine Farbschicht für alle Flächen
+  const { min, max } = geometry.boundingBox
+  const pos = overlayGeometry.attributes.position
+  const heights = new Float32Array(pos.count)
+  for (let k = 0; k < pos.count; k++) heights[k] = (pos.getY(k) - min.y) / (max.y - min.y)
+  overlayGeometry.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 3), 3))
+
+  const material = new MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+  })
+  const overlay = new Mesh(overlayGeometry, material)
+  const center = geometry.boundingBox.getCenter(new Vector3())
+  overlay.scale.setScalar(0.98)
+  overlay.position.copy(center).multiplyScalar(0.02) // um die Raummitte herum verkleinern
+  overlay.renderOrder = 5 // nach den Wänden zeichnen → liegt als Schleier darüber
+  overlay.raycast = () => {} // soll keine Klicks abfangen
+  overlay.visible = false
+  overlay.userData = { heights, top: new Color(), bottom: new Color(), level: 0 }
+  return overlay
+}
+
+// Overlay pro Bild: weich ein-/ausblenden und Farben weich zur neuen Stimmung
+// gleiten lassen (rot → blau); jeder Eckpunkt bekommt die Mischung je nach Höhe.
+function animateClimate(overlay, climate, delta) {
+  const data = overlay.userData
+  if (climate) {
+    if (data.level < 0.01) {
+      data.top.copy(climate.top) // aus dem Nichts: gleich die richtige Farbe
+      data.bottom.copy(climate.bottom)
+    } else {
+      const k = 1 - Math.exp(-2 * delta)
+      data.top.lerp(climate.top, k)
+      data.bottom.lerp(climate.bottom, k)
+    }
+  }
+  data.level = MathUtils.damp(data.level, climate ? 1 : 0, CLIMATE_FADE, delta)
+  overlay.material.opacity = data.level * CLIMATE_OPACITY
+  overlay.visible = data.level > 0.005
+  if (!overlay.visible) return
+  const colors = overlay.geometry.attributes.color
+  const mix = new Color()
+  for (let k = 0; k < colors.count; k++) {
+    mix.copy(data.bottom).lerp(data.top, data.heights[k])
+    colors.setXYZ(k, mix.r, mix.g, mix.b)
+  }
+  colors.needsUpdate = true
+}
+
+// Raumlicht: an die Raummitte setzen, Helligkeit weich ein-/ausblenden und die
+// Farbe weich zur Zielfarbe gleiten lassen (z.B. rot → blau)
+function animateRoomLight(light, color, position, delta) {
+  light.position.copy(position)
+  if (color) light.color.lerp(color, 1 - Math.exp(-2 * delta))
+  light.intensity = MathUtils.damp(light.intensity, color ? ROOM_LIGHT_INTENSITY : 0, 2, delta)
+  light.visible = light.intensity > 0.01
+}
+
+// Zusätzlichen Szenen-Sound (scenes.js: sound) starten – mit Beginn der Vibration.
+// token: Wird der Sound gestoppt, bevor er fertig geladen ist, erkennt der
+// verspätete Start daran, dass er nicht mehr gebraucht wird.
+function startSceneSound(state, entry) {
+  stopSceneSound(state)
+  if (!entry.sound) return
+  const token = state.soundToken
+  playSoundClip(entry.sound.src, entry.sound).then((handle) => {
+    if (token !== state.soundToken) return handle.stop()
+    state.sound = handle
+  })
+}
+
+// Szenen-Sound vorzeitig sanft ausblenden (Pause, Abschnitt verlassen)
+function stopSceneSound(state) {
+  state.soundToken = (state.soundToken ?? 0) + 1
+  state.sound?.stop()
+  state.sound = null
+}
+
 // Kamera im Raum leicht zittern lassen (kleine zufällige Drehung)
 function jitterCamera(camera, amount) {
   if (amount <= 0) return
@@ -829,7 +938,8 @@ function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights, 
 // unverfälschte Farben (nur solange das Bild sichtbar ist).
 // Szenenwechsel: Ein neu geladenes Bild wartet (pending), bis das alte ausgeblendet
 // ist; dann werden Bild und Hue-Farben getauscht und das neue blendet ein.
-function animateWalls(wallMaterial, transparent, showImage, hueGlow, delta) {
+// tint (Farbe oder null): Bild leicht in der Farbe des Raumlichts tönen (warm/kalt).
+function animateWalls(wallMaterial, transparent, showImage, hueGlow, tint, delta) {
   const target = transparent ? WALL_OPACITY : 1
   wallMaterial.opacity = MathUtils.damp(wallMaterial.opacity, target, 4, delta)
   wallMaterial.depthWrite = wallMaterial.opacity > 0.99
@@ -844,9 +954,16 @@ function animateWalls(wallMaterial, transparent, showImage, hueGlow, delta) {
     data.pending = null
   }
   const visible = showImage && wallMaterial.emissiveMap && !data.pending
-  data.show = MathUtils.damp(data.show, visible ? 1 : 0, data.pending ? 6 : 3, delta)
+  // ausblenden zügig, einblenden langsam (IMAGE_FADE_IN)
+  data.show = MathUtils.damp(data.show, visible ? 1 : 0, visible ? IMAGE_FADE_IN : 4, delta)
   wallMaterial.color.copy(data.baseColor).lerp(BLACK, data.show)
   wallMaterial.emissiveIntensity = data.show
+
+  // Tönung: weich zur neuen Farbe gleiten bzw. ausblenden (Bild wieder neutral weiß)
+  data.tintColor ??= new Color('white')
+  if (tint) data.tintColor.lerp(tint, 1 - Math.exp(-3 * delta))
+  data.tint = MathUtils.damp(data.tint ?? 0, tint ? 1 : 0, 3, delta)
+  wallMaterial.emissive.copy(WHITE).lerp(data.tintColor, data.tint * SCREEN_TINT)
   const toneMapped = data.show < 0.001
   if (wallMaterial.toneMapped !== toneMapped) {
     wallMaterial.toneMapped = toneMapped
@@ -1051,6 +1168,8 @@ function startSurround(state, parts, camera, onChange) {
 //                    und false beim Neustart des Videos
 // lookAround       = im Raum mit der Maus umherschauen (false = Blick fest nach vorne)
 // scentRequest     = Zähler; jede Erhöhung lässt eine Duftwolke im Raum erscheinen
+// climate          = Raumgefühl { top, bottom, light } (Farben, siehe CLIMATES in scenes.js)
+//                    → Farb-Overlay mit Verlauf + farbiges Raumlicht; null = aus
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
 // immersive        = true → Kamera steht im Raum, Maus steuert den Blick
 // onImmersiveChange= meldet Betreten (true) / Verlassen (false, z.B. per Esc) an die App
@@ -1072,7 +1191,16 @@ function MIR({
   onVideoRumble,
   lookAround,
   scentRequest,
+  climate,
 }) {
+  // Farben des Raumgefühls als Three.js-Farben (nur neu erzeugen, wenn es sich ändert)
+  const climateColors = useMemo(
+    () =>
+      climate
+        ? { top: new Color(climate.top), bottom: new Color(climate.bottom), light: new Color(climate.light) }
+        : null,
+    [climate],
+  )
   //laden der Datei – useGLTF lädt die .glb-Datei und liefert u.a. die "scene"
   //(alle Objekte des Modells). Das Ergebnis wird zwischengespeichert.
   const { scene } = useGLTF(MODEL_PATH)
@@ -1096,6 +1224,7 @@ function MIR({
   const waves = useRef([]) // aktive Bögen (siehe spawnWaves / animateWaves)
   const scentGroup = useRef() // Duftwolken
   const scentPuffs = useRef([]) // aktive Schwaden (siehe spawnScent / animateScent)
+  const roomLightRef = useRef() // farbiges Raumlicht
 
   // Einmalig nach dem Laden vorbereiten (useMemo = nur neu rechnen, wenn sich scene ändert):
   //  - Kopie des Modells, damit wir es frei verschieben können
@@ -1103,7 +1232,7 @@ function MIR({
   //  - alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera sammeln
   //  - markierbare Teile (HIGHLIGHT_GROUPS) finden und vorbereiten
   //  - Wände des Raums mit eigenem (durchlässig schaltbarem) Material versehen
-  const { model, offset, points, parts, room, wallMaterial, eye, hueGlow, plate, plateRest, ripples, screenPitch, scentCenter } = useMemo(() => {
+  const { model, offset, points, parts, room, wallMaterial, eye, hueGlow, plate, plateRest, ripples, screenPitch, scentCenter, lightPoint, climateOverlay } = useMemo(() => {
     const model = scene.clone()
     model.updateMatrixWorld(true)
     const center = new Box3().setFromObject(model).getCenter(new Vector3())
@@ -1151,6 +1280,9 @@ function MIR({
     // (erst nach traverse anhängen, sonst würde traverse sie mit durchlaufen)
     const hueGlow = createHueGlow(room.geometry)
     room.add(hueGlow)
+    // Farb-Overlay für Wärme/Kälte, ebenfalls als Kind des Raums
+    const climateOverlay = createClimateOverlay(room.geometry)
+    room.add(climateOverlay)
 
     // Augenpunkt im Raum: Mitte der Grundfläche, EYE_HEIGHT über dem Boden
     // (relativ zur Modellmitte, also in den Koordinaten des Drehtellers)
@@ -1166,6 +1298,8 @@ function MIR({
 
     // Mitte der Duftwolke: Raummitte, SCENT_HEIGHT über dem Boden (Drehteller-Koordinaten)
     const scentCenter = new Vector3(roomCenter.x, roomBox.min.y + SCENT_HEIGHT, roomCenter.z).sub(center)
+    // Position des Raumlichts: Raummitte, ROOM_LIGHT_HEIGHT über dem Boden
+    const lightPoint = new Vector3(roomCenter.x, roomBox.min.y + ROOM_LIGHT_HEIGHT, roomCenter.z).sub(center)
 
     // Bodenplatte + ihre Ruheposition (für die Vibration beim Video) und die Wellen
     const plate = [...parts].find(([, part]) => part.group === 'floor')?.[0] ?? null
@@ -1176,6 +1310,7 @@ function MIR({
     return {
       screenPitch,
       scentCenter,
+      lightPoint,
       ripples,
       model,
       offset: model.position.clone().sub(center),
@@ -1185,6 +1320,7 @@ function MIR({
       wallMaterial,
       eye,
       hueGlow,
+      climateOverlay,
       plate,
       plateRest,
     }
@@ -1206,6 +1342,11 @@ function MIR({
     loadProjection(entry, wallMaterial.userData).then((texture) => {
       if (!cancelled) queueProjection(wallMaterial, texture) // Tausch + Lichtfarben in animateWalls
     })
+    // Bilder einer Abfolge nach dem Video (after) schon jetzt vorladen → später ohne Pause
+    for (const step of entry.after ?? []) {
+      const next = sceneEntry(step.scene)
+      if (next) loadProjection(next, wallMaterial.userData)
+    }
     return () => {
       cancelled = true
     }
@@ -1225,6 +1366,7 @@ function MIR({
       state.texture = texture
       if (videoPlaying) {
         state.analyser = connectVideoAudio(video)
+        if (entry.sound) preloadSound(entry.sound.src) // startet später ohne Verzögerung
         video.onended = () => {
           resetVideo(texture) // zurück aufs Standbild für das nächste Mal
           onVideoEnded?.()
@@ -1233,6 +1375,7 @@ function MIR({
         playVideo(texture).catch(() => onVideoEnded?.())
       } else {
         video.pause()
+        stopSceneSound(state) // Pause/Ende: Szenen-Sound sanft ausblenden
       }
     })
     return () => {
@@ -1249,6 +1392,7 @@ function MIR({
       state.video = null
       state.texture = null
       state.analyser = null
+      stopSceneSound(state)
       loadProjection(entry, wallMaterial.userData).then(resetVideo)
     }
   }, [projection, wallMaterial])
@@ -1283,15 +1427,20 @@ function MIR({
   // Pointer Lock = Mauszeiger verschwindet, Bewegungen werden unbegrenzt gemeldet
   // → man kann sich komplett umdrehen. Ohne Lock funktioniert es eingeschränkt auch.
   // Ohne lookAround (automatischer Einflug beim Video) bleibt der Blick nach vorne.
+  // Wird lookAround eingeschaltet, während man schon drin ist (z.B. Temperatur-Abfolge
+  // nach dem Video), bleibt der aktuelle Blick erhalten. Ein Klick fängt dann die Maus
+  // ein (Pointer Lock) – nötig, weil der Browser das nur direkt nach einem Klick erlaubt.
   useEffect(() => {
     if (!immersive) return
     const canvas = gl.domElement
     const look = immersion.current
-    // Start-Blickrichtung: von der Außenkamera aus in den Raum hinein
-    const outside = cameraState.current.outside
-    look.yaw = Math.atan2(-outside.x, -outside.z)
-    // frei umschauen: geradeaus; automatischer Einflug: Leinwand-Oberkante = oberer Bildrand
-    look.pitch = lookAround ? 0 : screenPitch
+    if (look.k < 0.01) {
+      // Start-Blickrichtung (nur beim Hineinfliegen): von der Außenkamera in den Raum
+      const outside = cameraState.current.outside
+      look.yaw = Math.atan2(-outside.x, -outside.z)
+      // frei umschauen: geradeaus; automatischer Einflug: Leinwand-Oberkante = oberer Bildrand
+      look.pitch = lookAround ? 0 : screenPitch
+    }
 
     const exit = () => onImmersiveChange?.(false)
     const onMove = (e) => {
@@ -1300,16 +1449,21 @@ function MIR({
     }
     const onKey = (e) => e.key === 'Escape' && exit()
     const onLockChange = () => document.pointerLockElement !== canvas && exit()
+    const onClickLock = () => {
+      if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {})
+    }
 
     window.addEventListener('keydown', onKey)
     if (lookAround) {
       window.addEventListener('mousemove', onMove)
       document.addEventListener('pointerlockchange', onLockChange)
+      canvas.addEventListener('click', onClickLock)
     }
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('mousemove', onMove)
       document.removeEventListener('pointerlockchange', onLockChange)
+      canvas.removeEventListener('click', onClickLock)
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     }
   }, [immersive, lookAround, gl, onImmersiveChange, screenPitch])
@@ -1380,8 +1534,16 @@ function MIR({
     // Ohne Video stehen alle still in Ruheposition.
     const vid = videoState.current
     // Vibriert wird nur im Zeitfenster vibrateFrom … stopAt (siehe videoTimeline)
-    const running = vid.texture ? videoTimeline(vid.texture, onVideoRumble, onVideoEnded) : false
-    const bass = running && vid.analyser ? bassLevel(vid.analyser) : 0
+    // Beginnt die Vibration, startet auch der Szenen-Sound (z.B. Raketenstart).
+    const onRumble = (active) => {
+      onVideoRumble?.(active)
+      if (active) startSceneSound(vid, vid.texture.userData.entry)
+    }
+    const running = vid.texture ? videoTimeline(vid.texture, onRumble, onVideoEnded) : false
+    // Bass aus dem Videoton und aus dem Szenen-Sound – der lautere zählt
+    const bass = running
+      ? Math.max(vid.analyser ? bassLevel(vid.analyser) : 0, vid.sound ? bassLevel(vid.sound.analyser) : 0)
+      : 0
     const motion = running ? measureMotion((vid.probe ??= {}), vid.video) : 0
     const rumble = updateShake(vid, running, bass, motion, delta)
     if (plate) shake(plate, plateRest, PLATE_SHAKE * rumble)
@@ -1415,7 +1577,12 @@ function MIR({
     const sinceHighlight = highlight ? state.clock.elapsedTime - highlightStart.current : Infinity
     const highlightDone = sinceHighlight >= (PULSE_COUNT - 0.5) * PULSE_PERIOD
     const showProjection = Boolean(projection) && highlightDone
-    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, hueGlow, delta)
+    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, hueGlow, climateColors?.light ?? null, delta)
+
+    // Farbiges Raumlicht (warm/kalt) – Position dreht mit dem Modell mit
+    animateRoomLight(roomLightRef.current, climateColors?.light ?? null, lightPoint.clone().applyAxisAngle(UP, t.rotation.y), delta)
+    // Farb-Overlay (Wärme/Kälte) auf Wänden, Boden und Decke
+    animateClimate(climateOverlay, climateColors, delta)
     animateHue(hueGlow, hueLights && Boolean(projection), wallMaterial?.userData.show ?? 0, delta)
 
     // Surround: starten, sobald die Kamera in Position ist; während des Abspielens
@@ -1500,6 +1667,8 @@ function MIR({
       </group>
       <group ref={wavesGroup} />
       <group ref={scentGroup} />
+      {/* Farbiges Raumlicht: decay 0 = wird mit der Entfernung nicht schwächer */}
+      <pointLight ref={roomLightRef} intensity={0} decay={0} visible={false} />
       <Billboard ref={orb} visible={false} onClick={enterRoom} onPointerMove={onOrbMove} onPointerOut={onOrbOut}>
         <mesh renderOrder={10}>
           <circleGeometry args={[0.36, 48]} />
@@ -1531,6 +1700,7 @@ export default function ModelView({
   onVideoRumble,
   lookAround = true,
   scentRequest = 0,
+  climate = null,
 }) {
   return (
     // Canvas = die Zeichenfläche. Position der Kamera setzt fitCamera;
@@ -1558,6 +1728,7 @@ export default function ModelView({
           videoPlaying={videoPlaying}
           lookAround={lookAround}
           scentRequest={scentRequest}
+          climate={climate}
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}
           hueLights={hueLights}
