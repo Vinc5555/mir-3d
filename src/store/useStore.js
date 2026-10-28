@@ -24,6 +24,31 @@ export const useStore = create((set) => ({
   // Einen Abschnitt vor (1) oder zurück (-1), begrenzt auf den ersten/letzten
   stepSection: (direction) =>
     set((s) => ({ sectionIndex: Math.min(sections.length - 1, Math.max(0, s.sectionIndex + direction)) })),
+
+  // --- Szenen -------------------------------------------------------------
+  // Nummer der angezeigten Szene in der projections-Liste des Abschnitts.
+  // Wird beim Abschnittswechsel bewusst nicht zurückgesetzt (wie bisher);
+  // selectBaseProjection hält sie per % im gültigen Bereich.
+  sceneIndex: 0,
+  // Nächste Szene – nach der letzten wieder die erste (beliebig viele Szenen)
+  nextScene: () =>
+    set((s) => ({ sceneIndex: (s.sceneIndex + 1) % (selectSection(s).projections?.length || 1) })),
+
+  // --- Hue Lights ---------------------------------------------------------
+  // Schalter "Hue Lights" (Lichtleisten über den Leinwänden); leuchten nur in
+  // Abschnitten mit hueLights, siehe selectHueLights
+  hueOn: false,
+  toggleHue: () => set((s) => ({ hueOn: !s.hueOn })),
+
+  // --- Duft ---------------------------------------------------------------
+  // Aufträge für Duftwolken: Jeder Klick auf den Duft-Button legt einen Eintrag
+  // an (Zeitpunkt in Sekunden, performance.now). Die 3D-Szene holt die Aufträge
+  // ab, lässt je eine Wolke erscheinen und leert die Liste (takeScentBursts).
+  // Eine Liste statt eines Zählers: jeder Klick ist ein eigener, sichtbarer
+  // Eintrag, und es geht keiner verloren, wenn zwei Klicks im selben Bild kommen.
+  scentBursts: [],
+  releaseScent: () => set((s) => ({ scentBursts: [...s.scentBursts, { time: performance.now() / 1000 }] })),
+  takeScentBursts: () => set({ scentBursts: [] }),
 }))
 
 // -----------------------------------------------------------------------------
@@ -35,3 +60,16 @@ export const useStore = create((set) => ({
 
 // Daten-Objekt des aktiven Abschnitts aus sections.js
 export const selectSection = (s) => sections[s.sectionIndex]
+
+// Szenen des aktiven Abschnitts (z.B. ['forest', 'beach']); leer, wenn keine
+const NO_SCENES = []
+export const selectScenes = (s) => selectSection(s).projections ?? NO_SCENES
+
+// Gewählte Szene des Abschnitts (ohne Abfolge nach einem Video) oder null
+export const selectBaseProjection = (s) => {
+  const scenes = selectScenes(s)
+  return scenes.length ? scenes[s.sceneIndex % scenes.length] : null
+}
+
+// Leuchten die Hue Lights? Nur in Abschnitten mit hueLights und bei eingeschaltetem Schalter
+export const selectHueLights = (s) => (selectSection(s).hueLights ?? false) && s.hueOn

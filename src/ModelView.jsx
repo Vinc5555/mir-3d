@@ -31,6 +31,7 @@ import {
 } from 'three'
 import { sceneEntry } from './scenes.js'
 import { asset } from './config/assets.js'
+import { selectHueLights, useStore } from './store/useStore.js'
 import {
   audioAllowed,
   bassLevel,
@@ -1158,15 +1159,13 @@ function startSurround(state, parts, camera, onChange) {
 // onVideoRumble    = meldet true, sobald die Vibration beginnt (vibrateFrom erreicht),
 //                    und false beim Neustart des Videos
 // lookAround       = im Raum mit der Maus umherschauen (false = Blick fest nach vorne)
-// scentRequest     = Zähler; jede Erhöhung lässt eine Duftwolke im Raum erscheinen
 // climate          = Raumgefühl { top, bottom, light } (Farben, siehe CLIMATES in scenes.js)
 //                    → Farb-Overlay mit Verlauf + farbiges Raumlicht; null = aus
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
 // immersive        = true → Kamera steht im Raum, Maus steuert den Blick
 // onImmersiveChange= meldet Betreten (true) / Verlassen (false, z.B. per Esc) an die App
-// hueLights        = true → Lichtleisten über den Leinwänden leuchten in den Bildfarben
+// Aus dem Store (useStore) kommen: Hue Lights an/aus, Aufträge für Duftwolken
 function MIR({
-  hueLights,
   rotate,
   view,
   highlight,
@@ -1181,7 +1180,6 @@ function MIR({
   onVideoEnded,
   onVideoRumble,
   lookAround,
-  scentRequest,
   climate,
 }) {
   // Farben des Raumgefühls als Three.js-Farben (nur neu erzeugen, wenn es sich ändert)
@@ -1388,14 +1386,6 @@ function MIR({
     }
   }, [projection, wallMaterial])
 
-  // Duft-Button geklickt (Zähler erhöht) → Duftwolke in der Raummitte erscheinen lassen.
-  // Die Raummitte dreht mit dem Modell (Drehteller) mit.
-  useEffect(() => {
-    if (!scentRequest) return
-    const center = scentCenter.clone().applyAxisAngle(UP, turntable.current.rotation.y)
-    spawnScent(scentGroup.current, scentPuffs.current, center, performance.now() / 1000)
-  }, [scentRequest, scentCenter])
-
   // Abschnitt mit Surround betreten → warten, bis die Kamera steht (Start in useFrame).
   // Abschnitt verlassen → Sound sanft ausblenden und alles zurücksetzen.
   useEffect(() => {
@@ -1574,7 +1564,8 @@ function MIR({
     animateRoomLight(roomLightRef.current, climateColors?.light ?? null, lightPoint.clone().applyAxisAngle(UP, t.rotation.y), delta)
     // Farb-Overlay (Wärme/Kälte) auf Wänden, Boden und Decke
     animateClimate(climateOverlay, climateColors, delta)
-    animateHue(hueGlow, hueLights && Boolean(projection), wallMaterial?.userData.show ?? 0, delta)
+    const store = useStore.getState()
+    animateHue(hueGlow, selectHueLights(store) && Boolean(projection), wallMaterial?.userData.show ?? 0, delta)
 
     // Surround: starten, sobald die Kamera in Position ist; während des Abspielens
     // aus dem Fortschritt berechnen, welche Boxen gerade spielen (gleiche Rechnung
@@ -1600,6 +1591,13 @@ function MIR({
 
     // Schallwellen der angeklickten Lautsprecher (gleiche Zeitbasis wie beim Anlegen)
     animateWaves(wavesGroup.current, waves.current, camera, performance.now() / 1000)
+    // Duft-Button geklickt → je Auftrag eine Duftwolke in der Raummitte erscheinen lassen
+    // (Startzeit = Zeitpunkt des Klicks). Die Raummitte dreht mit dem Modell (Drehteller) mit.
+    if (store.scentBursts.length) {
+      const center = scentCenter.clone().applyAxisAngle(UP, t.rotation.y)
+      for (const burst of store.scentBursts) spawnScent(scentGroup.current, scentPuffs.current, center, burst.time)
+      store.takeScentBursts()
+    }
     animateScent(scentGroup.current, scentPuffs.current, performance.now() / 1000)
   })
 
@@ -1685,12 +1683,10 @@ export default function ModelView({
   walkIn = false,
   immersive = false,
   onImmersiveChange,
-  hueLights = false,
   videoPlaying = false,
   onVideoEnded,
   onVideoRumble,
   lookAround = true,
-  scentRequest = 0,
   climate = null,
 }) {
   return (
@@ -1718,11 +1714,9 @@ export default function ModelView({
           onImmersiveChange={onImmersiveChange}
           videoPlaying={videoPlaying}
           lookAround={lookAround}
-          scentRequest={scentRequest}
           climate={climate}
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}
-          hueLights={hueLights}
         />
       </Suspense>
     </Canvas>

@@ -12,7 +12,7 @@ import './App.css'
 import ModelView from './ModelView.jsx'
 import { CLIMATES, THERMO_COLD, THERMO_HOT, isVideoScene, sceneEntry } from './scenes.js'
 import { sections } from './sections.js'
-import { selectSection, useStore } from './store/useStore.js'
+import { selectBaseProjection, selectScenes, selectSection, useStore } from './store/useStore.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 
 // Video in "taktile Wahrnehmung": so lange (ms) sieht man nach Beginn der Vibration
@@ -168,13 +168,15 @@ export default function App() {
   )
 
   // Schalter "Hue Lights" (Lichtleisten über den Leinwänden) – nur in Abschnitten mit hueLights
-  const [hueOn, setHueOn] = useState(false)
+  const hueOn = useStore((s) => s.hueOn)
+  const toggleHue = useStore((s) => s.toggleHue)
 
-  // Duft-Button: Jeder Klick erhöht den Zähler → ModelView lässt eine Duftwolke erscheinen
-  const [scentRequest, setScentRequest] = useState(0)
+  // Duft-Button: Jeder Klick legt im Store einen Auftrag an → Duftwolke im Raum
+  const releaseScent = useStore((s) => s.releaseScent)
 
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts
-  const [sceneIndex, setSceneIndex] = useState(0)
+  const sceneIndex = useStore((s) => s.sceneIndex)
+  const nextScene = useStore((s) => s.nextScene)
 
   // index = Nummer des aktiven Abschnitts (0 = Startseite), steht im Store.
   // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und
@@ -189,12 +191,10 @@ export default function App() {
   // Surround-Einspielung: Status meldet ModelView ('waiting', 'blocked', 'playing', 'done', …)
   const [surroundStatus, setSurroundStatus] = useState('idle')
 
-  // Szenen des Abschnitts (z.B. ['forest', 'beach']). % (Rest) hält die Nummer
-  // im gültigen Bereich – der Button zählt einfach hoch und beginnt nach der
-  // letzten Szene wieder bei der ersten. Funktioniert mit beliebig vielen Szenen.
-  const scenes = section.projections ?? []
-  const baseProjection = scenes.length ? scenes[sceneIndex % scenes.length] : null
-  const nextScene = () => setSceneIndex((i) => (i + 1) % scenes.length)
+  // Szenen des Abschnitts (z.B. ['forest', 'beach']) und die gewählte davon
+  // (Berechnung siehe selectBaseProjection im Store)
+  const scenes = useStore(selectScenes)
+  const baseProjection = useStore(selectBaseProjection)
 
   // Abfolge nach einem Video (scenes.js: after), z.B. Wüste → Winter.
   //   sequence     = { section, steps, step } – in welchem Abschnitt, welcher Schritt
@@ -289,7 +289,7 @@ export default function App() {
           projection:       aktuelles Bild/Video auf den Leinwänden (aus projections)
           videoPlaying:     Video läuft → Bodenplatte vibriert mit dem Bass
           walkIn:           schwebender Button → im Raum stehen
-          hueLights:        Lichtleisten in den Bildfarben (an/aus per Schalter) */}
+          Hue Lights und Duftwolken liest ModelView direkt aus dem Store. */}
       <div className="model-area">
         <ModelView
           rotate={section.rotate ?? false}
@@ -303,11 +303,9 @@ export default function App() {
           immersive={immersive}
           lookAround={immersiveMode === 'free'}
           onImmersiveChange={onImmersiveChange}
-          hueLights={(section.hueLights ?? false) && hueOn}
           videoPlaying={videoPlaying}
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}
-          scentRequest={scentRequest}
           climate={climate}
         />
 
@@ -333,7 +331,7 @@ export default function App() {
                   role="switch"
                   aria-checked={hueOn}
                   aria-labelledby="hue-label"
-                  onClick={() => setHueOn((on) => !on)}
+                  onClick={toggleHue}
                 >
                   <span className="switch-knob" />
                 </button>
@@ -357,7 +355,7 @@ export default function App() {
 
             {/* Duft ausgeben: Kreis mit Nase und Duftlinien (orange) → Duftwolke im Raum */}
             {section.scent && (
-              <button className="scent-button" onClick={() => setScentRequest((n) => n + 1)} aria-label="Duft ausgeben">
+              <button className="scent-button" onClick={releaseScent} aria-label="Duft ausgeben">
                 <svg viewBox="0 0 48 48" width="52" aria-hidden="true">
                   <circle cx="24" cy="24" r="21.5" fill="none" stroke="currentColor" strokeWidth="3" />
                   {/* Nase: Nasenrücken links/rechts und Nasenflügel unten */}
