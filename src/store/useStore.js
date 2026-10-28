@@ -25,6 +25,17 @@ export const useStore = create((set) => ({
   stepSection: (direction) =>
     set((s) => ({ sectionIndex: Math.min(sections.length - 1, Math.max(0, s.sectionIndex + direction)) })),
 
+  // --- Im Raum stehen -----------------------------------------------------
+  // Infobox/Titel verschwinden, Kamera auf Augenhöhe, Esc beendet.
+  //   'free'      – per Klick auf den schwebenden Button, Maus steuert den Blick
+  //   'cinematic' – automatischer Einflug beim Video, Blick fest auf die Leinwand
+  //   null        – draußen
+  immersiveMode: null,
+  // Raum betreten – ist man schon drin, bleibt der bisherige Modus
+  enterRoom: (mode = 'free') => set((s) => ({ immersiveMode: s.immersiveMode ?? mode })),
+  // Raum verlassen (Esc, Verlust des Pointer Locks, Ende einer Abfolge)
+  exitRoom: () => set({ immersiveMode: null }),
+
   // --- Szenen -------------------------------------------------------------
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts.
   // Wird beim Abschnittswechsel bewusst nicht zurückgesetzt (wie bisher);

@@ -156,16 +156,12 @@ function SectionContent({ section }) {
 // Hauptkomponente – wird in main.jsx in die Seite eingehängt.
 // -----------------------------------------------------------------------------
 export default function App() {
-  // Im Raum stehen – Infobox/Titel verschwinden, Esc beendet (meldet ModelView zurück).
-  //   'free'      – per Klick auf den schwebenden Button, Maus steuert den Blick
-  //   'cinematic' – automatischer Einflug beim Video, Blick fest auf die Leinwand
-  //   null        – draußen
-  const [immersiveMode, setImmersiveMode] = useState(null)
+  // Im Raum stehen ('free' / 'cinematic' / null, siehe Store) – Infobox/Titel verschwinden.
+  // Betreten und Verlassen (Esc) erledigt ModelView direkt im Store.
+  const immersiveMode = useStore((s) => s.immersiveMode)
   const immersive = immersiveMode !== null
-  const onImmersiveChange = useCallback(
-    (inside) => setImmersiveMode((mode) => (inside ? (mode ?? 'free') : null)),
-    [setImmersiveMode],
-  )
+  const enterRoom = useStore((s) => s.enterRoom)
+  const exitRoom = useStore((s) => s.exitRoom)
 
   // Schalter "Hue Lights" (Lichtleisten über den Leinwänden) – nur in Abschnitten mit hueLights
   const hueOn = useStore((s) => s.hueOn)
@@ -228,11 +224,11 @@ export default function App() {
     if (after?.length) {
       setSequenceView(EMPTY_VIEW)
       setSequence({ section: section.id, steps: after, step: 0 })
-      setImmersiveMode((mode) => (mode === 'cinematic' ? 'free' : mode))
+      if (useStore.getState().immersiveMode === 'cinematic') useStore.setState({ immersiveMode: 'free' })
     } else {
-      setImmersiveMode((mode) => (mode === 'cinematic' ? null : mode))
+      if (useStore.getState().immersiveMode === 'cinematic') exitRoom()
     }
-  }, [setVideoSection, setRumbling, setSequenceView, setSequence, setImmersiveMode, baseProjection, section.id])
+  }, [setVideoSection, setRumbling, setSequenceView, setSequence, exitRoom, baseProjection, section.id])
 
   // Abfolge abspielen: Pro Schritt werden Bild, Raumgefühl und Temperatur jeweils
   // nach ihrer Verzögerung gesetzt; nach der Dauer des Schritts geht es zum nächsten.
@@ -253,21 +249,21 @@ export default function App() {
         } else {
           setSequence(null)
           setSequenceView(EMPTY_VIEW)
-          setImmersiveMode(null)
+          exitRoom()
         }
       }, step.duration * 1000),
     )
     return () => timers.forEach(clearTimeout)
-  }, [sequence])
+  }, [sequence, exitRoom])
 
   // Ablauf: Sobald die Platte vibriert, VIDEO_FLY_IN_DELAY ms von außen zusehen,
   // dann automatisch in den Raum fliegen (falls man nicht schon drin ist).
   // Der Timer wird abgebrochen, wenn das Video vorher gestoppt wird.
   useEffect(() => {
     if (!videoPlaying || !rumbling) return
-    const timer = setTimeout(() => setImmersiveMode((mode) => mode ?? 'cinematic'), VIDEO_FLY_IN_DELAY)
+    const timer = setTimeout(() => enterRoom('cinematic'), VIDEO_FLY_IN_DELAY)
     return () => clearTimeout(timer)
-  }, [videoPlaying, rumbling])
+  }, [videoPlaying, rumbling, enterRoom])
 
   const showControls = !immersive && (section.hueLights || scenes.length > 1 || hasVideo || section.scent)
 
@@ -289,7 +285,7 @@ export default function App() {
           projection:       aktuelles Bild/Video auf den Leinwänden (aus projections)
           videoPlaying:     Video läuft → Bodenplatte vibriert mit dem Bass
           walkIn:           schwebender Button → im Raum stehen
-          Hue Lights und Duftwolken liest ModelView direkt aus dem Store. */}
+          Hue Lights, Duftwolken und Im-Raum-Modus liest ModelView direkt aus dem Store. */}
       <div className="model-area">
         <ModelView
           rotate={section.rotate ?? false}
@@ -300,9 +296,6 @@ export default function App() {
           onSurroundChange={setSurroundStatus}
           projection={projection}
           walkIn={section.walkIn ?? false}
-          immersive={immersive}
-          lookAround={immersiveMode === 'free'}
-          onImmersiveChange={onImmersiveChange}
           videoPlaying={videoPlaying}
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}

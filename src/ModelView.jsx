@@ -1158,13 +1158,11 @@ function startSurround(state, parts, camera, onChange) {
 // onVideoEnded     = wird aufgerufen, wenn das Video zu Ende ist (oder bei stopAt anhält)
 // onVideoRumble    = meldet true, sobald die Vibration beginnt (vibrateFrom erreicht),
 //                    und false beim Neustart des Videos
-// lookAround       = im Raum mit der Maus umherschauen (false = Blick fest nach vorne)
 // climate          = Raumgefühl { top, bottom, light } (Farben, siehe CLIMATES in scenes.js)
 //                    → Farb-Overlay mit Verlauf + farbiges Raumlicht; null = aus
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
-// immersive        = true → Kamera steht im Raum, Maus steuert den Blick
-// onImmersiveChange= meldet Betreten (true) / Verlassen (false, z.B. per Esc) an die App
-// Aus dem Store (useStore) kommen: Hue Lights an/aus, Aufträge für Duftwolken
+// Aus dem Store (useStore) kommen: Hue Lights an/aus, Aufträge für Duftwolken,
+// Im-Raum-Modus (Betreten per Button, Verlassen per Esc schreibt ModelView selbst)
 function MIR({
   rotate,
   view,
@@ -1174,14 +1172,18 @@ function MIR({
   onSurroundChange,
   projection,
   walkIn,
-  immersive,
-  onImmersiveChange,
   videoPlaying,
   onVideoEnded,
   onVideoRumble,
-  lookAround,
   climate,
 }) {
+  // Im Raum stehen (Store): immersive = Kamera steht im Raum,
+  // lookAround = mit der Maus umherschauen (false = Blick fest nach vorne, beim Video)
+  const immersiveMode = useStore((s) => s.immersiveMode)
+  const immersive = immersiveMode !== null
+  const lookAround = immersiveMode === 'free'
+  const enterRoomMode = useStore((s) => s.enterRoom)
+  const exitRoom = useStore((s) => s.exitRoom)
   // Farben des Raumgefühls als Three.js-Farben (nur neu erzeugen, wenn es sich ändert)
   const climateColors = useMemo(
     () =>
@@ -1423,7 +1425,7 @@ function MIR({
       look.pitch = lookAround ? 0 : screenPitch
     }
 
-    const exit = () => onImmersiveChange?.(false)
+    const exit = exitRoom
     const onMove = (e) => {
       look.yaw -= e.movementX * LOOK_SPEED
       look.pitch = MathUtils.clamp(look.pitch - e.movementY * LOOK_SPEED, -MAX_PITCH, MAX_PITCH)
@@ -1447,7 +1449,7 @@ function MIR({
       canvas.removeEventListener('click', onClickLock)
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     }
-  }, [immersive, lookAround, gl, onImmersiveChange, screenPitch])
+  }, [immersive, lookAround, gl, exitRoom, screenPitch])
 
   // Klick auf den schwebenden Button: Maus "einfangen" (muss direkt im Klick
   // passieren, sonst erlaubt der Browser es nicht) und Raum-Ansicht starten
@@ -1459,7 +1461,7 @@ function MIR({
     orbHovered.current = false
     document.body.style.cursor = ''
     gl.domElement.requestPointerLock?.()?.catch?.(() => {}) // falls nicht erlaubt: ohne Lock weiter
-    onImmersiveChange?.(true)
+    enterRoomMode('free')
   }
   const onOrbMove = (e) => {
     if (!walkIn || immersive) return
@@ -1681,12 +1683,9 @@ export default function ModelView({
   onSurroundChange,
   projection = null,
   walkIn = false,
-  immersive = false,
-  onImmersiveChange,
   videoPlaying = false,
   onVideoEnded,
   onVideoRumble,
-  lookAround = true,
   climate = null,
 }) {
   return (
@@ -1710,10 +1709,7 @@ export default function ModelView({
           onSurroundChange={onSurroundChange}
           projection={projection}
           walkIn={walkIn}
-          immersive={immersive}
-          onImmersiveChange={onImmersiveChange}
           videoPlaying={videoPlaying}
-          lookAround={lookAround}
           climate={climate}
           onVideoEnded={onVideoEnded}
           onVideoRumble={onVideoRumble}
