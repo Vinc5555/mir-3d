@@ -402,7 +402,7 @@ function loadVideo(entry, aspects) {
         cropToAspect(texture, videoAspect, aspects.aspect) // als Panorama über alle Wände
       }
       texture.userData.entry = entry
-      texture.userData.atPoster = true // steht auf dem Standbild (nicht mitten im Video)
+      useStore.getState().setVideoAtPoster(true) // steht auf dem Standbild (nicht mitten im Video)
       // Wichtig: Eine Video-Textur aktualisiert sich von selbst nur, während das Video
       // läuft. Bei einem pausierten Video (Standbild, Zurückspulen) muss das neue Bild
       // ausdrücklich hochgeladen werden – sonst bleiben die Wände schwarz.
@@ -434,23 +434,24 @@ function resetVideo(texture) {
   const { entry } = texture.userData
   texture.image.pause()
   texture.image.currentTime = entry.poster ?? entry.start ?? 0
-  texture.userData.atPoster = true
+  useStore.getState().setVideoAtPoster(true)
 }
 
 // Video abspielen – vom Standbild aus zuerst an den eigentlichen Anfang springen,
-// nach einer Pause einfach weiterlaufen lassen
+// nach einer Pause einfach weiterlaufen lassen. Beim Neustart beginnt auch die
+// Vibration von vorn (rumbling = false → wird bei vibrateFrom erneut gemeldet).
 function playVideo(texture) {
   const { entry } = texture.userData
-  if (texture.userData.atPoster) {
+  if (useStore.getState().videoAtPoster) {
     texture.image.currentTime = entry.start ?? 0
-    texture.userData.atPoster = false
-    texture.userData.rumbleReported = false // Vibrationsbeginn neu melden
+    useStore.setState({ videoAtPoster: false, rumbling: false })
   }
   return texture.image.play()
 }
 
 // Zeitplan des laufenden Videos prüfen (pro Bild aufgerufen):
-//   ab vibrateFrom → Vibration an; beim ersten Mal onRumble melden (App startet Einflug)
+//   ab vibrateFrom → Vibration an; beim ersten Mal onRumble melden (setzt rumbling im
+//                    Store → App startet den Einflug)
 //   ab stopAt      → Video anhalten und onStop melden (App: Rückflug); das nächste
 //                    Abspielen beginnt wieder am Anfang
 // Rückgabe: ob gerade vibriert werden soll.
@@ -460,13 +461,12 @@ function videoTimeline(texture, onRumble, onStop) {
   if (video.paused) return false
   if (entry.stopAt !== undefined && video.currentTime >= entry.stopAt) {
     video.pause()
-    texture.userData.atPoster = true
+    useStore.getState().setVideoAtPoster(true)
     onStop?.()
     return false
   }
   const rumbling = video.currentTime >= (entry.vibrateFrom ?? entry.start ?? 0)
-  if (rumbling && !texture.userData.rumbleReported) {
-    texture.userData.rumbleReported = true
+  if (rumbling && !useStore.getState().rumbling) {
     onRumble?.(true)
   }
   return rumbling
@@ -1364,7 +1364,6 @@ function MIR() {
           resetVideo(texture) // zurück aufs Standbild für das nächste Mal
           videoEnded()
         }
-        if (texture.userData.atPoster) setRumbling(false) // Neustart: Vibration noch nicht begonnen
         playVideo(texture).catch(() => videoEnded())
       } else {
         video.pause()
@@ -1374,7 +1373,7 @@ function MIR() {
     return () => {
       cancelled = true
     }
-  }, [projection, videoPlaying, wallMaterial, videoEnded, setRumbling])
+  }, [projection, videoPlaying, wallMaterial, videoEnded])
 
   // Szene/Abschnitt verlassen → Video anhalten und auf das Standbild zurücksetzen
   useEffect(() => {

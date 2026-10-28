@@ -55,6 +55,11 @@ export const useStore = create((set) => ({
   // Vibration hat begonnen (vibrateFrom erreicht) – startet den Einflug in den Raum
   rumbling: false,
   setRumbling: (rumbling) => set({ rumbling }),
+  // Video steht auf dem Standbild (poster) bzw. am Anfang – nach dem Laden, nach dem
+  // Ende und bei stopAt. Dann beginnt das nächste Abspielen von vorn, sonst läuft
+  // es nach einer Pause einfach weiter. (Es gibt immer nur eine Videoszene gleichzeitig.)
+  videoAtPoster: true,
+  setVideoAtPoster: (videoAtPoster) => set({ videoAtPoster }),
   // Play/Pause-Button
   toggleVideo: () =>
     set((s) => ({ videoSection: selectVideoPlaying(s) ? null : selectSection(s).id })),
