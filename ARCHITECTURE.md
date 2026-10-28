@@ -1,0 +1,279 @@
+# Zielarchitektur MIR 3D
+
+**Status:** Entwurf zur Freigabe (Schritt 3). Beschreibt, wie der Code **nach** dem Umbau (Schritte 4–6) aufgebaut ist. Am Code ist noch nichts geändert.
+**Grundlage:** [`ASSESSMENT.md`](ASSESSMENT.md) (Ist-Zustand) und die Architekturregeln in [`CLAUDE.md`](CLAUDE.md).
+
+**Leitgedanke in einem Satz:** *Der Store weiß, was gerade los ist. Timelines entscheiden, wann etwas passiert. Komponenten zeigen es an, jede für genau eine Sache.*
+
+```
+                    ┌──────────────────────────────────────┐
+  Nutzer ──────────►│  STORE (Zustand)                     │◄────── Timelines (GSAP)
+  (Mausrad, Klick,  │  Abschnitt, Ansicht, Video, Abfolge, │        führen Abläufe aus und
+   Esc, Buttons)    │  Hue, Duft, Surround, Im-Raum, …     │        schreiben Zwischenstände
+                    └──────────────┬───────────────────────┘
+                                   │ lesen
+              ┌────────────────────┴─────────────────────┐
+              ▼                                          ▼
+     HTML-Oberfläche (src/ui/)                3D-Szene (src/scene/)
+     Titel, Infobox, Bedienleiste,            CameraRig, Screens, Speakers,
+     Thermometer, Hinweise                    Plate, Effekte … (je eigenes useFrame)
+                                                         │ nutzen
+                                                         ▼
+                                       Reine Rechenfunktionen (src/scene/lib/)
+                                       fitCamera, UV-Mapping, Puls … → Unit-Tests
+```
+
+---
+
+## 1. Ordnerstruktur nach dem Umbau
+
+```
+src/
+├── main.jsx                     Einstieg: Schrift, CSS, <App/>
+├── App.jsx                      nur noch Seitengerüst (Raster), setzt UI und 3D zusammen
+├── App.css · index.css          Layout (Grid) und Gestaltung – unverändert
+│
+├── config/                      INHALTE UND EINSTELLWERTE (kein Ablauf, keine Logik)
+│   ├── assets.js                asset() – Medienpfade über BASE_URL (vorhanden)
+│   ├── sections.js              Abschnitte (verschoben aus src/)
+│   ├── scenes.js                Bilder/Videos/Abläufe, CLIMATES (verschoben aus src/)
+│   ├── views.js                 Kamera-Ansichten VIEWS, Sichtwinkel, Augenhöhe, Flugdauer
+│   ├── model.js                 alles, was vom 3D-Modell abhängt: Objektnamen (ROOM_MESH),
+│   │                            Teilgruppen (HIGHLIGHT_GROUPS), Raumrichtung/offene Seite
+│   └── look.js                  Farben und Effektwerte, die mehrere Komponenten teilen
+│                                (Orange, Hover-Orange, Pulsdauer/-anzahl)
+│
+├── store/
+│   └── useStore.js              zentraler Zustand (Zustand-Bibliothek), siehe Abschnitt 3
+│
+├── timelines/                   ABLÄUFE (GSAP), siehe Abschnitt 4
+│   ├── useSectionTimelines.js   startet/beendet die Abläufe eines Abschnitts
+│   ├── cameraFlight.js          Ein-/Ausflug in den Raum
+│   ├── videoSequence.js         Video → Vibration → Sound → Einflug → Wüste/Winter → Rückflug
+│   └── surround.js              Surround-Einspielung starten/stoppen
+│
+├── scene/                       3D-SZENE
+│   ├── ModelView.jsx            nur Zusammenbau: <Canvas>, Grundlicht, Feature-Komponenten
+│   ├── useModel.js              lädt das GLB einmal und bereitet es auf (Kopie, Mitte,
+│   │                            Eckpunkte, gefundene Teile) → gemeinsame Datenbasis
+│   ├── Turntable.jsx            Drehteller: Drehung (Startseite) bzw. Ausrichtung je Ansicht
+│   ├── CameraRig.jsx            Kamera: Einpassen, Höhenwinkel/Zoom, Im-Raum, Umschauen
+│   ├── Walls.jsx                halbdurchlässige Wände
+│   ├── Screens.jsx              Bilder/Video auf den Leinwänden, Überblendung
+│   ├── HueLights.jsx            Leuchtband über den Leinwänden
+│   ├── Climate.jsx              Farb-Overlay (Wärme/Kälte) + farbiges Raumlicht
+│   ├── Highlights.jsx           Pulsieren/Leuchten von Teilgruppen (Lautsprecher, Beamer, Platte)
+│   ├── Speakers.jsx             Hover und Klick auf Lautsprecher, Surround-Leuchten
+│   ├── Plate.jsx                Vibration der Bodenplatte + Wellen
+│   ├── VideoAnalyzer.jsx        misst Bass + Bildruckeln → Vibrationsstärke im Store
+│   ├── WalkInOrb.jsx            schwebender Button „im Raum stehen“
+│   ├── effects/
+│   │   ├── useEffectPool.js     gemeinsames Muster: anlegen → animieren → aufräumen
+│   │   ├── SoundWaves.jsx       Schallbögen beim Lautsprecher-Klick
+│   │   └── ScentCloud.jsx       Duftwolke
+│   └── lib/                     REINE FUNKTIONEN (ohne React, voll testbar)
+│       ├── fitCamera.js         Kamera-Entfernung (rotationsfest)
+│       ├── wallMapping.js       splitWalls, mapWallUVs, mapCenterVideoUVs, cropToAspect
+│       ├── hueColors.js         Lichtfarben aus dem Bildrand
+│       ├── motion.js            measureMotion, bestShift (Bildruckeln)
+│       ├── pulse.js             pulseLevel und Ein-/Ausblend-Helfer (damp-Varianten)
+│       └── listener.js          Hörer-Koordinaten (listenerFrame, soundDirection)
+│
+├── audio/                       TON (ohne React)
+│   ├── audioContext.js          ein AudioContext, Freigabe nach Nutzeraktion (Autoplay)
+│   ├── spatialSound.js          Richtungsklang, Signalkette pro Lautsprecher (einmal gelöst)
+│   ├── clips.js                 einfache Sounds mit Ausblenden (Raketenstart)
+│   ├── videoAudio.js            Videoton anschließen + bassLevel
+│   └── phantomSource.js         Klang auf mehrere Lautsprecher verteilen (vorhanden)
+│
+├── ui/                          HTML-OBERFLÄCHE
+│   ├── SectionContent.jsx       Infobox / Kurzbeschreibung
+│   ├── BrandTitle.jsx · ProgressBar.jsx
+│   ├── SceneControls.jsx        Bedienleiste (Hue, Szene, Video, Duft)
+│   ├── Thermometer.jsx
+│   └── Hints.jsx                Surround-, Scroll- und Esc-Hinweise
+│
+├── icons/                       SVG-Icons als Komponenten (Maus, Szene, Play/Pause, Duft)
+└── hooks/
+    └── useSectionNavigation.js  Mausrad/Tasten/Wischen → schreibt in den Store
+
+tests/
+├── unit/                        importieren dann direkt aus scene/lib, audio, config
+│                                (der Quelltext-Helfer modelViewInternals.js entfällt)
+└── e2e/smoke.spec.js            bleibt unverändert als Sicherheitsnetz
+```
+
+**Richtwerte:** Keine Datei über 300 Zeilen. `ModelView.jsx` schrumpft von 1.734 auf etwa 40 Zeilen.
+
+---
+
+## 2. Feature-Komponenten (3D)
+
+Alle liegen unter `src/scene/`. Wer pro Bild etwas tut, hat **sein eigenes `useFrame`**. Gemeinsame Modelldaten kommen aus **`useModel()`**. Der Hook lädt einmal und liefert u. a. `model`, `center`, `points`, `room`, `wallMaterial`, `parts` (gefundene Teile je Gruppe), `eye`, `plate`. Zustand kommt aus dem Store, in `useFrame` per `useStore.getState()`.
+
+| Komponente | Was sie macht | Welche Daten sie braucht |
+|---|---|---|
+| **ModelView** | Setzt die Szene zusammen: `<Canvas>`, Grundlicht, alle Feature-Komponenten. Keine eigene Logik. | – |
+| **useModel** (Hook) | Lädt `3D_MIR.glb`, kopiert es, berechnet Mitte und Eckpunkte, findet Raum, Lautsprecher, Beamer und Platte über `config/model.js`, teilt die Wände (`splitWalls`). | `config/model.js` |
+| **Turntable** | Drehteller, auf dem das Modell steht: dreht sich auf der Startseite, gleitet sonst zur Ausrichtung der Ansicht; leichtes Mitwackeln bei Vibration. | Store: `section.rotate`, `section.view`, `rumble`; `config/views.js` |
+| **CameraRig** | Passt die Kamera ein (`fitCamera`), führt Höhenwinkel und Zoom weich nach, setzt im Raum die Kamera auf Augenhöhe (Fortschritt kommt von der Flug-Timeline), Umschauen per Maus und Pointer Lock, Kamerazittern. | Store: `view`, `immersion` (Modus, Fortschritt, Blick), `rumble`; `useModel().points/eye` |
+| **Walls** | Wände weich halbdurchlässig machen (Soundsystem); beim Durchklicken übersprungen. | Store: `section.transparentWalls`; `wallMaterial` |
+| **Screens** | Lädt Bilder/Videos, wählt das UV-Layout (Panorama, pro Wand, Mitte), überblendet beim Szenenwechsel, blendet erst nach dem Pulsieren ein, lädt Abfolge-Bilder vor. | Store: aktuelle `projection`, `highlightStartedAt`; `config/scenes.js`; `wallMaterial` |
+| **HueLights** | Leuchtband in den Farben des oberen Bildrands; Farben wechseln mit der Szene. | Store: `hueOn`, Sichtbarkeit des Bildes; Bild von Screens (über Store-Feld `currentTexture`) |
+| **Climate** | Farb-Overlay mit Verlauf auf Wänden/Boden/Decke und farbiges Raumlicht (Wärme/Kälte). | Store: `sequence.climate`; `config/scenes.js` (CLIMATES) |
+| **Highlights** | Pulsieren und Leuchten der aktiven Teilgruppe (Lautsprecher, Beamer, Platte) im Titel-Orange; Hover-Verstärkung; Dimmen/Fokus während Surround; Aufleuchten bei Vibration. | Store: `section.highlight`, `hoveredPart`, `surround.weights`, `rumble`; `parts` |
+| **Speakers** | Hover und Klick auf Lautsprecher (vorderstes Objekt, durchlässige Wände überspringen); Klick → Beep aus der Richtung + Schallwellen. | Store: `surround.status` (gesperrt während Einspielung), `transparentWalls`; `parts.speaker` |
+| **Plate** | Lässt die Bodenplatte gemäß Vibrationsstärke zittern und zeigt die Wellen. | Store: `rumble`; `plate` |
+| **VideoAnalyzer** | Misst pro Bild Bass (Videoton + Szenen-Sound) und Bildruckeln und schreibt die geglättete Vibrationsstärke in den Store. Rechnet nur, zeigt nichts. | Store: `video` (läuft? vibriert?); Video-Element, Analyser |
+| **WalkInOrb** | Pulsierender Button in der Raummitte; Klick → Maus einfangen + „im Raum stehen“ starten. | Store: `section.walkIn`, `immersion.mode`; `eye` |
+| **SoundWaves** | Schallbögen „)))“ vom Lautsprecher Richtung Raummitte. | Store: Liste `speakerPings` (Lautsprecher + Zeitpunkt) |
+| **ScentCloud** | Lila Duftwolke in der Raummitte. | Store: Liste `scentBursts` (Zeitpunkte) |
+
+**Wiederkehrende Muster einmal gelöst:**
+- `effects/useEffectPool.js` ist das gemeinsame „anlegen → pro Bild Fortschritt 0…1 → aufräumen“ für SoundWaves, ScentCloud und die Platten-Wellen.
+- `scene/lib/pulse.js` sammelt Puls und weiches Nachführen (`damp`), statt über 20 Kopien.
+- `audio/spatialSound.js` baut die Signalkette für einen Lautsprecher an einer einzigen Stelle. Beep, Surround und Raketensound nutzen sie gemeinsam.
+
+---
+
+## 3. Der Store (`src/store/useStore.js`)
+
+**Bibliothek:** [Zustand](https://zustand.docs.pmnd.rs/). Sie ist klein, aus demselben Umfeld wie React Three Fiber und lässt sich **außerhalb von React** lesen und schreiben (`useStore.getState()` in `useFrame`, in Timelines). Das löst nebenbei auch keine unnötigen Neuzeichnungen aus.
+
+**Grundregeln:**
+- Nur **Anwendungszustand** gehört in den Store. Three.js-Objekte (Meshes, Materialien) bleiben in den Komponenten.
+- **Keine Zähler als Ereignisse.** Statt `scentRequest++` gibt es eine Aktion `releaseScent()`, die einen Eintrag in `scentBursts` legt. Die Wolke zeigt diese Liste an und räumt abgelaufene Einträge weg.
+- Werte, die sich **jedes Bild** ändern (z. B. `rumble`, Flugfortschritt), werden ohne Abonnement gelesen (`getState()`). So entsteht kein Neuzeichnen.
+
+| Bereich | Werte | Wer ändert | Wer liest |
+|---|---|---|---|
+| **Navigation** | `sectionIndex` (+ abgeleitet: `section` aus `config/sections.js`), `navigationLocked` | `useSectionNavigation` (Mausrad/Tasten/Wischen); Sperre durch Im-Raum-Modus | App/UI (Titel, Infobox, Fortschritt), alle 3D-Komponenten, `useSectionTimelines` |
+| **Ansicht/Kamera** | `immersion: { mode: null \| 'free' \| 'cinematic', progress 0…1, yaw, pitch }` | WalkInOrb (`enterRoom`), Esc/Pointer-Lock-Verlust (`exitRoom`), Flug-Timeline (`progress`), CameraRig (Blick) | CameraRig, Turntable, UI (Hinweise, Bedienleiste ausblenden), Navigation (Sperre) |
+| **Szenen** | `sceneIndex`, `projection` (abgeleitet: Szene des Abschnitts, während einer Abfolge deren Bild) | Bedienleiste (`nextScene`), Abfolge-Timeline | Screens, HueLights, UI |
+| **Highlight** | `highlightStartedAt`, `hoveredPart` | `useSectionTimelines` (beim Abschnittswechsel), Speakers (Hover) | Highlights, Screens (Einblenden nach dem Pulsieren) |
+| **Hue Lights** | `hueOn` | Bedienleiste | HueLights, UI |
+| **Duft** | `scentBursts: [{ id, time }]` | Bedienleiste (`releaseScent`), ScentCloud (aufräumen) | ScentCloud |
+| **Lautsprecher** | `speakerPings: [{ id, speaker, time }]` | Speakers (Klick), SoundWaves (aufräumen) | SoundWaves |
+| **Surround** | `surround: { status: 'idle' \| 'waiting' \| 'blocked' \| 'loading' \| 'playing' \| 'done', progress, weights }` | Surround-Timeline | Highlights (Leuchten), Speakers (Klick-Sperre), UI (Hinweise) |
+| **Video** | `video: { status: 'idle' \| 'playing' \| 'paused', rumbling }`, `rumble` (0…1, pro Bild) | Bedienleiste (Play/Pause), Video-Timeline (`rumbling`, Ende), VideoAnalyzer (`rumble`) | Plate, Turntable, CameraRig (Zittern), Highlights, UI (Play-Symbol) |
+| **Abfolge** | `sequence: { running, scene, climate, temperature }` | Video-Timeline (Schritte nach dem Video) | Screens (Bild), Climate, UI (Thermometer) |
+| **Ton** | `audioUnlocked` | `audio/audioContext.js` (erste Nutzeraktion) | Surround-Timeline (blockiert → wartet) |
+
+**Abschnittswechsel als eine Aktion:** `goToSection(i)` setzt den Index **und** setzt alles Abschnittsbezogene zurück: Video-Status, Abfolge, Surround, Hover, `highlightStartedAt`. Heute geschieht das verteilt (Abschnitts-ids in `videoSection`, `sequence.section`, mehrere Effekte). Künftig steht es an einer Stelle.
+
+---
+
+## 4. Abläufe: Store hält den Zustand, Timeline führt aus
+
+### Was eine GSAP-Timeline wird – und was nicht
+
+| Ablauf | Umsetzung | Warum |
+|---|---|---|
+| **Kameraflug** in den Raum und zurück (3,5 s) | GSAP-Tween auf `immersion.progress` mit eigener Ease-Funktion (*smootherstep*, identisch zu heute) | echter Ablauf mit Start/Ende, abbrechbar, gleiche Kurve wie bisher |
+| **Video-Abfolge** (taktile Wahrnehmung) | `timelines/videoSequence.js`, zwei Phasen (siehe unten) | heute verteilt auf `videoTimeline`, `setTimeout` (Einflug), `onVideoEnded`, Abfolge-Timer in App |
+| **Abfolge Wüste/Winter** | Teil der Video-Timeline (Phase B): Bild, Klima, Temperatur zu ihren Verzögerungen, danach Rückflug | ersetzt die `setTimeout`-Kette in `App.jsx` |
+| **Surround-Einspielung** | `timelines/surround.js`: wartet auf „Kamera steht“ und Ton-Freigabe, startet den Ton, hält `status`/`progress` im Store | Start/Abbruch wie bei Timelines; **Tonverlauf selbst bleibt auf der Uhr des AudioContext** (siehe Entscheidungen) |
+| Höhenwinkel/Zoom/Drehteller gleiten zur Ansicht | bleibt `damp` in `useFrame` (CameraRig, Turntable) | reaktive Bewegung ohne festes Ende – laut Regeln erlaubt |
+| Pulsieren (3×), Wellen, Duftwolke, Hover | bleibt zeitbasiert in den Komponenten (`pulse.js`, `useEffectPool`) | Darstellung, keine Ablaufsteuerung |
+| Thermometer-Säule | CSS-Übergang (wie heute) | reine Oberfläche |
+
+### Video-Abfolge im Detail (zwei Phasen, je eine Uhr)
+
+```
+Phase A – läuft auf der Uhr des VIDEOS            Phase B – läuft auf der GSAP-Uhr
+(Timeline pausiert, wird jedes Bild auf            (normale Timeline)
+ video.currentTime gesetzt → bleibt synchron,
+ auch wenn das Video kurz puffert)
+
+ 0 s ─ Play                                       stopAt ─ Video anhalten
+ vibrateFrom ─ rumbling = true, Sound starten      +0 s    Wüste einblenden
+ vibrateFrom + 2 s ─ Einflug (cinematic)           +3 s    Thermometer, warm
+ stopAt ─ ► weiter mit Phase B                     10 s    Temperatur fällt → +2,5 s Winter, kalt
+                                                   20 s    Rückflug, alles zurücksetzen
+```
+
+Die Zeitpunkte kommen **unverändert** aus `config/scenes.js` (`vibrateFrom`, `stopAt`, `after[…]`) und `VIDEO_FLY_IN_DELAY` (2000 ms).
+
+### Start und Abbruch
+
+- **`useSectionTimelines`** ist der einzige Ort, der Abläufe startet und beendet. Er hört auf `sectionIndex` und relevante Store-Werte, etwa den Video-Status.
+- Jeder Ablauf läuft in einem **`gsap.context()` des Abschnitts**. Beim Abschnittswechsel genügt `context.revert()`: Alle Timelines und Tweens werden gestoppt, und die Aufräum-Funktionen laufen (Sound sanft ausblenden, Video auf Standbild, Im-Raum beenden, Abfolge zurücksetzen).
+- **Esc** beendet nur den Im-Raum-Modus (Rückflug). Eine laufende Abfolge läuft wie heute draußen weiter, bis sie endet oder man den Abschnitt verlässt.
+- **Pause** pausiert die Video-Timeline (Phase A) samt Video. Ein neues **Abspielen nach dem Ende** startet die Timeline neu.
+- Es laufen **nie** Timer weiter, nachdem ein Abschnitt verlassen wurde. Das behebt den in `ASSESSMENT.md` genannten Randfall.
+
+### Wer steuert was
+
+| | Store | Timeline | Komponente |
+|---|---|---|---|
+| Rolle | hält den **aktuellen Stand** | **entscheidet, wann** sich der Stand ändert | **zeigt** den Stand an |
+| Beispiel Einflug | `immersion.mode = 'cinematic'`, `progress` | tweent `progress` 0 → 1 in 3,5 s | CameraRig setzt Kamera gemäß `progress` |
+| Beispiel Wüste | `sequence.scene = 'desert'`, `climate = 'warm'` | setzt die Werte zu den konfigurierten Zeitpunkten | Screens blendet ein, Climate färbt, Thermometer steigt |
+
+---
+
+## 5. Reihenfolge des Herauslösens (Schritte 4–6)
+
+Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentrum.** Nach jedem Punkt laufen `npm run lint`, `npm run build` und `npm test`, und es gibt einen eigenen Commit. Du prüfst im Browser.
+
+**Schritt 4 – Store (Verhalten unverändert)**
+1. `zustand` und `gsap` installieren, `useStore.js` mit allen Werten aus Abschnitt 3 anlegen.
+2. `useSectionNavigation` schreibt in den Store, App liest von dort.
+3. App-Zustände nacheinander in den Store: Hue, Szene, Duft (Zähler → `scentBursts`), Im-Raum-Modus, Surround-Status, Video/Abfolge. ModelView bekommt diese Werte dann aus dem Store statt als Props. Ziel: **keine Props mehr zwischen App und ModelView** außer dem Zusammenbau.
+
+**Schritt 5 – `ModelView.jsx` aufteilen** (von außen nach innen)
+1. **Reine Funktionen → `scene/lib/`, Konstanten → `config/`.** Kein Verhaltensrisiko. Die Unit-Tests importieren danach direkt, der Quelltext-Helfer entfällt.
+2. **Icons und UI-Teile aus `App.jsx`** → `icons/`, `ui/`. Nur HTML, keine 3D-Logik.
+3. **`useModel`** herauslösen: gemeinsame Datenbasis für alle folgenden Komponenten.
+4. **WalkInOrb**: in sich geschlossen.
+5. **SoundWaves, ScentCloud** mit `useEffectPool`: unabhängig, nur Store-Listen.
+6. **HueLights**, dann **Climate**: eigene Meshes, wenig Verflechtung.
+7. **Walls**, dann **Screens**: Screens ist komplex (Video, Überblendung, Layouts) und baut auf Walls auf.
+8. **Highlights** und **Speakers**: teilen sich die Teile-Materialien. Hover/Klick hängt an Surround.
+9. **VideoAnalyzer** und **Plate**: brauchen Video und Screens.
+10. **Turntable** und **CameraRig** zuletzt: Fast alle anderen hängen von Kamera und Drehung ab. Hier ist das Risiko am höchsten, also kommt es erst, wenn alles andere stabil ist.
+
+**Schritt 6 – Abläufe als Timelines**
+1. Kameraflug als Tween (smootherstep, 3,5 s).
+2. Video-Abfolge (Phase A + B) ersetzt `videoTimeline`, `setTimeout`-Einflug, `onVideoEnded` und die Abfolge-Timer.
+3. Surround-Start/-Abbruch.
+4. `useSectionTimelines` mit `gsap.context` für sauberes Abbrechen.
+
+**Risikoarm halten:**
+- Jede Komponente wird **1:1 übertragen**: gleiche Konstanten, gleiche Formeln, gleiche Reihenfolge innerhalb eines Bildes, wo das wichtig ist (z. B. erst Vibration messen, dann Kamera zittern).
+- Wenn die Aufteilung auf mehrere `useFrame` die Reihenfolge ändern würde, wird sie über die **Priorität** von `useFrame` festgelegt, nicht dem Zufall überlassen.
+- Lässt sich etwas nicht 1:1 übertragen, wird vorher gefragt.
+
+---
+
+## 6. Wichtige Entscheidungen und warum
+
+### Browser-Regeln
+- **Autoplay-Sperre:** Browser spielen Ton erst nach einem Klick, Tipp oder Tastendruck. **Mausrad-Scrollen zählt nicht.** Deshalb gibt es genau einen AudioContext (`audio/audioContext.js`), der bei der ersten Nutzeraktion freigeschaltet wird. Die Surround-Einspielung wartet sonst im Status `blocked` und startet beim ersten Klick von selbst. Video mit Ton startet nur über den Play-Button.
+- **Pointer Lock** (Maus einfangen zum Umschauen) ist **nur direkt in einem Klick erlaubt.** Beim schwebenden Button passiert das im Klick. Beim automatischen Einflug ist es nicht möglich, deshalb gilt dort: Umschauen per Mausbewegung ohne Einfangen, und ein Klick fängt die Maus ein. `Esc` hebt den Lock browserseitig auf, das wird als „Raum verlassen“ erkannt.
+- **Videoton nur einmal anschließbar:** `createMediaElementSource` darf pro `<video>` nur einmal aufgerufen werden. Deshalb wird der Analyser pro Element zwischengespeichert (`videoAudio.js`).
+
+### Three.js / Darstellung
+- **VideoTexture bei pausiertem Video:** Die Textur aktualisiert sich nur, während das Video läuft. Standbild und Zurückspulen brauchen ein ausdrückliches `texture.needsUpdate = true` (nach `seeked`), sonst bleiben die Wände schwarz.
+- **Projektionen als Eigenleuchten** (`emissiveMap`, Grundfarbe schwarz, `toneMapped = false`): Bilder und Videos erscheinen wie eine Projektion, unabhängig vom Licht und in exakten Farben. Dasselbe gilt für das Titel-Orange der Hervorhebungen.
+- **Wände per Code aufgeteilt:** Der Raum ist im Modell ein einziges Objekt. Die Wände werden über ihre Flächennormale erkannt und bekommen ein eigenes Material (Groups). Drei UV-Sätze: `uv` (Panorama über alle Wände), `uv1` (Video pro Wand), `uv2` (Video Mitte + Ränder). Gewählt wird per `texture.channel`.
+- **Überblendung als „aus – tauschen – ein“** statt echter Kreuzblende. Eine echte Kreuzblende bräuchte einen eigenen Shader. Bewusst so belassen, bis es anders gewünscht wird.
+- **Kamera fest, Modell dreht sich:** Die Kamera schaut immer aus Richtung (1, ·, 1). Ansichten werden über den Drehteller erzeugt. Dadurch gilt die Einpassung (`fitCamera`) **für jede Drehstellung exakt**, und das Modell wird nie angeschnitten.
+- **Layout per CSS Grid:** Das Modell hat einen eigenen Rasterbereich, Überlappungen mit der Infobox sind ausgeschlossen. Die 3D-Fläche wird nicht per `transform` skaliert, weil das die Größenmessung des Canvas verfälscht.
+
+### Ton
+- **Phantomquelle statt Einzelbox:** Der Surround verteilt den Klang wie das echte MIR auf die 3 nächsten Lautsprecher. Die Gesamtleistung bleibt gleich (Σ w² = 1). Der Subwoofer bleibt außen vor, weil tiefe Töne kaum ortbar sind.
+- **Richtung relativ zur Kameraansicht:** Der Hörer steht in der Raummitte und schaut wie die Kamera. Die Richtung wird verstärkt durch HRTF, Dumpfheit hinten, Höhen oben und Hall in der Ferne.
+- **Zwei Uhren, bewusst:** Tonverläufe (Surround, Lautstärkekurven) laufen auf der **AudioContext-Uhr**. Nur sie ist für Ton stichgenau. Video-Ereignisse laufen auf der **Video-Uhr**, weil das Video puffern kann. Alle übrigen Abläufe laufen auf der **GSAP-Uhr**. Die Darstellung liest den Fortschritt der jeweils maßgeblichen Uhr ab. Heute kommen vier Uhren unkoordiniert vor. Künftig hat jede eine klar umrissene Aufgabe.
+
+### Struktur
+- **Zustand statt Props-Ketten:** Ein Store ersetzt 17 Props, Zähler-Ereignisse und Rückruf-Ketten. Gewählt wurde die Bibliothek Zustand, weil sie sich ohne Neuzeichnen aus `useFrame` lesen lässt.
+- **GSAP für Abläufe:** eine Uhr, Pausieren, sauberes Abbrechen (`gsap.context`), eigene Ease-Kurven. Damit bleiben die bisherigen Bewegungen exakt erhalten.
+- **Lint-Regeln nicht mehr umgehen:** Das pro Bild veränderte Three.js-Objekt ist in React Three Fiber der vorgesehene Weg. Die Regel `react-hooks/immutability` wird deshalb **für `src/scene/**` gezielt und kommentiert** in `eslint.config.js` angepasst, statt Code nur zu verschieben.
+- **Modellabhängigkeit gebündelt:** Alle Objektnamen und Annahmen über das Modell (Namen, offene Seite, Drehung) stehen in `config/model.js`. Ein späteres „Lautsprecher-Layout per Konfiguration“ setzt genau dort an. Das ist nicht Teil dieses Umbaus.
+- **Keine externen Ressourcen, Pfade über `asset()`:** Datenschutz (Schrift lokal) und Hosting in Unterordnern (`base` in `vite.config.js`).
+
+### Offen bzw. bewusst nicht Teil des Umbaus
+- **Handy-Ansicht:** Das Raster ist vorbereitet, Bedienung per Touch folgt später.
+- **`prefers-reduced-motion` in 3D:** Das ist Schritt 7. Durch die Aufteilung lässt es sich dann zentral in CameraRig, Turntable und Plate umsetzen.
+- **Ladeanzeige und Fehlerbehandlung:** ebenfalls Schritt 7. `useModel` und Screens sind dann die Stellen für Ladezustand und Fehlermeldungen.
