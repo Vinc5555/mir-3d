@@ -31,7 +31,7 @@ import {
 } from 'three'
 import { sceneEntry } from './scenes.js'
 import { asset } from './config/assets.js'
-import { selectClimate, selectHueLights, selectProjection, selectVideoPlaying, useStore } from './store/useStore.js'
+import { selectClimate, selectHueLights, selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
 import {
   audioAllowed,
   bassLevel,
@@ -1146,7 +1146,7 @@ function startSurround(state, parts, camera, onChange) {
   })
 }
 
-//eigene Komponente
+//eigene Komponente – Einstellungen aus dem aktiven Abschnitt (sections.js):
 // rotate           = true → Modell dreht sich langsam um die eigene (senkrechte) Achse
 // view             = Kamera-Ansicht aus VIEWS ('default' oder 'front')
 // highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. 'speaker') → diese Teile leuchten
@@ -1162,14 +1162,15 @@ function startSurround(state, parts, camera, onChange) {
 // In den Store schreibt ModelView: Betreten (Button) / Verlassen (Esc) des Raums,
 // Surround-Status (für die Hinweise der App), Beginn der Vibration (setRumbling)
 // und das Ende des Videos (videoEnded, startet ggf. die Abfolge danach).
-function MIR({
-  rotate,
-  view,
-  highlight,
-  transparentWalls,
-  surround,
-  walkIn,
-}) {
+function MIR() {
+  // Einstellungen des aktiven Abschnitts (sections.js) – Standardwerte, wenn nichts angegeben ist
+  const section = useStore(selectSection)
+  const rotate = section.rotate ?? false
+  const view = section.view ?? 'default'
+  const highlight = section.highlight ?? null
+  const transparentWalls = section.transparentWalls ?? false
+  const surround = section.surround ?? false
+  const walkIn = section.walkIn ?? false
   // Im Raum stehen (Store): immersive = Kamera steht im Raum,
   // lookAround = mit der Maus umherschauen (false = Blick fest nach vorne, beim Video)
   const immersiveMode = useStore((s) => s.immersiveMode)
@@ -1675,14 +1676,8 @@ function MIR({
   )
 }
 
-export default function ModelView({
-  rotate = false,
-  view = 'default',
-  highlight = null,
-  transparentWalls = false,
-  surround = false,
-  walkIn = false,
-}) {
+// Alle Einstellungen (Abschnitt, Szene, Video, …) liest MIR selbst aus dem Store.
+export default function ModelView() {
   return (
     // Canvas = die Zeichenfläche. Position der Kamera setzt fitCamera;
     // fov = Sichtwinkel in Grad. Der Hintergrund ist durchsichtig.
@@ -1695,14 +1690,7 @@ export default function ModelView({
       {/* Suspense: Solange das Modell noch lädt, wird fallback angezeigt
           (hier: nichts). Ist es geladen, erscheint es automatisch. */}
       <Suspense fallback={null}>
-        <MIR
-          rotate={rotate}
-          view={view}
-          highlight={highlight}
-          transparentWalls={transparentWalls}
-          surround={surround}
-          walkIn={walkIn}
-        />
+        <MIR />
       </Suspense>
     </Canvas>
   )

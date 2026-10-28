@@ -241,26 +241,10 @@ export default function App() {
 
       {/* 3D-Modell – eigener Rasterbereich (mittlere Spalte, siehe App.css). Bleibt die
           ganze Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird.
-          Die Einstellungen kommen aus sections.js:
-          rotate:           ob sich das Modell dreht
-          view:             Kamera-Ansicht, z.B. 'front'
-          highlight:        welche Modellteile leuchten sollen, z.B. 'speaker'
-          transparentWalls: ob die Wände halbdurchlässig sind
-          surround:         Rundum-Einspielung beim Betreten
-          projection:       aktuelles Bild/Video auf den Leinwänden (aus projections)
-          videoPlaying:     Video läuft → Bodenplatte vibriert mit dem Bass
-          walkIn:           schwebender Button → im Raum stehen
-          Hue Lights, Duftwolken und Im-Raum-Modus liest ModelView direkt aus dem Store,
-          den Surround-Status schreibt es dorthin. */}
+          Keine Props: ModelView liest Abschnitt, Szene, Video, Hue Lights usw. direkt
+          aus dem Store und schreibt dorthin zurück (Im-Raum-Modus, Surround-Status, Video-Ende). */}
       <div className="model-area">
-        <ModelView
-          rotate={section.rotate ?? false}
-          view={section.view ?? 'default'}
-          highlight={section.highlight ?? null}
-          transparentWalls={section.transparentWalls ?? false}
-          surround={section.surround ?? false}
-          walkIn={section.walkIn ?? false}
-        />
+        <ModelView />
 
         {/* Thermometer während der Abfolge (erscheint mit dem ersten Temperaturwert) */}
         {temperature !== null && <Thermometer level={temperature} />}
