@@ -1152,7 +1152,6 @@ function startSurround(state, parts, camera, onChange) {
 // highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. 'speaker') → diese Teile leuchten
 // transparentWalls = true → Wände werden halbdurchlässig
 // surround         = true → beim Betreten Surround-Einspielung (siehe startSurround)
-// onSurroundChange = meldet den Ablauf-Status an die App (für Hinweise)
 // projection       = Name eines Bildes/Videos aus PROJECTIONS (scenes.js) → auf den Leinwänden
 // videoPlaying     = true → Video der aktuellen Szene läuft (Bodenplatte vibriert mit dem Bass)
 // onVideoEnded     = wird aufgerufen, wenn das Video zu Ende ist (oder bei stopAt anhält)
@@ -1162,14 +1161,14 @@ function startSurround(state, parts, camera, onChange) {
 //                    → Farb-Overlay mit Verlauf + farbiges Raumlicht; null = aus
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
 // Aus dem Store (useStore) kommen: Hue Lights an/aus, Aufträge für Duftwolken,
-// Im-Raum-Modus (Betreten per Button, Verlassen per Esc schreibt ModelView selbst)
+// Im-Raum-Modus (Betreten per Button, Verlassen per Esc schreibt ModelView selbst).
+// In den Store geschrieben wird außerdem der Surround-Status (für die Hinweise der App).
 function MIR({
   rotate,
   view,
   highlight,
   transparentWalls,
   surround,
-  onSurroundChange,
   projection,
   walkIn,
   videoPlaying,
@@ -1184,6 +1183,7 @@ function MIR({
   const lookAround = immersiveMode === 'free'
   const enterRoomMode = useStore((s) => s.enterRoom)
   const exitRoom = useStore((s) => s.exitRoom)
+  const setSurroundStatus = useStore((s) => s.setSurroundStatus)
   // Farben des Raumgefühls als Three.js-Farben (nur neu erzeugen, wenn es sich ändert)
   const climateColors = useMemo(
     () =>
@@ -1394,16 +1394,16 @@ function MIR({
     if (!surround) return
     const state = surroundState.current
     state.status = 'waiting'
-    onSurroundChange?.('waiting')
+    setSurroundStatus('waiting')
     return () => {
       state.token++
       state.unsubscribe?.() // nicht mehr auf den ersten Klick warten
       state.handle?.stop()
       state.handle = null
       state.status = 'idle'
-      onSurroundChange?.('idle')
+      setSurroundStatus('idle')
     }
-  }, [surround, onSurroundChange])
+  }, [surround, setSurroundStatus])
 
   // Im Raum: Mausbewegung dreht den Blick (nur bei lookAround). Esc (bzw. Verlust
   // des Pointer Locks, den der Browser bei Esc selbst aufhebt) beendet die Ansicht.
@@ -1574,14 +1574,14 @@ function MIR({
     // wie für den Ton → Leuchten und Klang sind synchron).
     const surr = surroundState.current
     if (surr.status === 'waiting' && turnSettled && cam.elevation === target.elevation) {
-      startSurround(surr, parts, camera, onSurroundChange)
+      startSurround(surr, parts, camera, setSurroundStatus)
     }
     let weights = null
     if (surr.status === 'playing') {
       const progress = surr.handle.progress()
       if (progress >= 1) {
         surr.status = 'done'
-        onSurroundChange?.('done')
+        setSurroundStatus('done')
       } else {
         weights = surroundWeights(surr.speakers, progress)
       }
@@ -1680,7 +1680,6 @@ export default function ModelView({
   highlight = null,
   transparentWalls = false,
   surround = false,
-  onSurroundChange,
   projection = null,
   walkIn = false,
   videoPlaying = false,
@@ -1706,7 +1705,6 @@ export default function ModelView({
           highlight={highlight}
           transparentWalls={transparentWalls}
           surround={surround}
-          onSurroundChange={onSurroundChange}
           projection={projection}
           walkIn={walkIn}
           videoPlaying={videoPlaying}

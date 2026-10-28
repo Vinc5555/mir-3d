@@ -36,6 +36,13 @@ export const useStore = create((set) => ({
   // Raum verlassen (Esc, Verlust des Pointer Locks, Ende einer Abfolge)
   exitRoom: () => set({ immersiveMode: null }),
 
+  // --- Surround-Einspielung (Abschnitt "Soundsystem") -----------------------
+  // Ablauf, gemeldet von der 3D-Szene: 'idle' (nicht aktiv), 'waiting' (Kamera fährt
+  // in Position), 'blocked' (Browser erlaubt noch keinen Ton), 'playing', 'done'.
+  // Die Oberfläche zeigt dazu passende Hinweise.
+  surroundStatus: 'idle',
+  setSurroundStatus: (surroundStatus) => set({ surroundStatus }),
+
   // --- Szenen -------------------------------------------------------------
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts.
   // Wird beim Abschnittswechsel bewusst nicht zurückgesetzt (wie bisher);

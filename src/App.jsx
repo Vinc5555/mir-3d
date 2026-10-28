@@ -184,8 +184,8 @@ export default function App() {
   // Das Daten-Objekt des aktiven Abschnitts aus sections.js
   const section = useStore(selectSection)
 
-  // Surround-Einspielung: Status meldet ModelView ('waiting', 'blocked', 'playing', 'done', …)
-  const [surroundStatus, setSurroundStatus] = useState('idle')
+  // Surround-Einspielung: Status schreibt ModelView in den Store ('waiting', 'blocked', 'playing', 'done', …)
+  const surroundStatus = useStore((s) => s.surroundStatus)
 
   // Szenen des Abschnitts (z.B. ['forest', 'beach']) und die gewählte davon
   // (Berechnung siehe selectBaseProjection im Store)
@@ -285,7 +285,8 @@ export default function App() {
           projection:       aktuelles Bild/Video auf den Leinwänden (aus projections)
           videoPlaying:     Video läuft → Bodenplatte vibriert mit dem Bass
           walkIn:           schwebender Button → im Raum stehen
-          Hue Lights, Duftwolken und Im-Raum-Modus liest ModelView direkt aus dem Store. */}
+          Hue Lights, Duftwolken und Im-Raum-Modus liest ModelView direkt aus dem Store,
+          den Surround-Status schreibt es dorthin. */}
       <div className="model-area">
         <ModelView
           rotate={section.rotate ?? false}
@@ -293,7 +294,6 @@ export default function App() {
           highlight={section.highlight ?? null}
           transparentWalls={section.transparentWalls ?? false}
           surround={section.surround ?? false}
-          onSurroundChange={setSurroundStatus}
           projection={projection}
           walkIn={section.walkIn ?? false}
           videoPlaying={videoPlaying}
