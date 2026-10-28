@@ -161,6 +161,29 @@ Alle liegen unter `src/scene/`. Wer pro Bild etwas tut, hat **sein eigenes `useF
 
 **Abschnittswechsel als eine Aktion:** `goToSection(i)` setzt den Index **und** setzt alles Abschnittsbezogene zurück: Video-Status, Abfolge, Surround, Hover, `highlightStartedAt`. Heute geschieht das verteilt (Abschnitts-ids in `videoSection`, `sequence.section`, mehrere Effekte). Künftig steht es an einer Stelle.
 
+### Stand nach Schritt 4
+
+Umgesetzt in [`src/store/useStore.js`](src/store/useStore.js). Die Werte tragen vorerst noch die Namen und die Form aus `App.jsx`, damit sich das Verhalten nicht ändert:
+
+| Im Store | ersetzt |
+|---|---|
+| `sectionIndex`, `stepSection` | `useState` im Navigations-Hook |
+| `immersiveMode`, `enterRoom`, `exitRoom` | `useState` in App + Rückruf `onImmersiveChange` |
+| `hueOn`, `toggleHue` · `sceneIndex`, `nextScene` | `useState` in App |
+| `scentBursts`, `releaseScent`, `takeScentBursts` | Zähler `scentRequest` |
+| `surroundStatus`, `setSurroundStatus` | `useState` in App + Rückruf `onSurroundChange` |
+| `videoSection`, `toggleVideo`, `rumbling`, `setRumbling`, `videoEnded` | `useState` in App + Rückrufe `onVideoEnded`, `onVideoRumble` |
+| `videoAtPoster` | `texture.userData.atPoster`; `userData.rumbleReported` entfällt (= `rumbling`) |
+| `sequence`, `sequenceView`, `showInSequence`, `nextSequenceStep` | `useState` in App |
+| Selektoren `selectSection`, `selectProjection`, `selectClimate`, `selectTemperature`, `selectVideoPlaying`, … | Berechnungen in App |
+
+`ModelView` hat **keine Props** mehr. Es liest alles aus dem Store und schreibt dorthin zurück.
+
+**Abweichungen vom Plan:**
+- **Duft als Auftragsliste:** Der Button legt einen Auftrag an. Die 3D-Szene holt ihn im nächsten Bild ab und leert die Liste (`takeScentBursts`). Das ist einfacher als „Liste anzeigen, abgelaufene entfernen“ und ebenso eindeutig.
+- **Noch nicht umgesetzt (bewusst):** `goToSection` mit gemeinsamem Zurücksetzen. Das kommt mit `useSectionTimelines` in Schritt 6. Die Abfolge-Timer und der verzögerte Einflug laufen bis dahin als Effekte in `App.jsx`, aber mit Store-Aktionen. `speakerPings` und `hoveredPart` sind bisher nur innerhalb von ModelView nötig. Sie kommen mit den Komponenten Speakers/SoundWaves in Schritt 5 in den Store.
+- **Übrige `userData`:** Was jetzt noch in `userData` steht, ist kein Anwendungszustand. Es sind interne Animationswerte (z. B. Sichtbarkeit des Bildes, Leuchtstärke des Orbs, Klima-Overlay), Zwischenspeicher (Hue-Farben) und feste Modelldaten (Seitenverhältnisse, Zuordnung zur Wand). Das gehört nicht in den globalen Store. Es wandert in Schritt 5 in die `useRef`s der jeweiligen Komponente. Dort, wo es mehrere Komponenten brauchen (Sichtbarkeit des Bildes → HueLights), kommt es dann in den Store.
+
 ---
 
 ## 4. Abläufe: Store hält den Zustand, Timeline führt aus
