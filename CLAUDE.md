@@ -18,7 +18,7 @@ Fortschritt (nach jedem abgeschlossenen Schritt hier abhaken):
 - [x] Schritt 0 – Aufräumen & sichern
 - [x] Schritt 1 – Schnelle Gewinne (Schrift, Pfade, Medien)
 - [x] Schritt 2 – Tests als Sicherheitsnetz
-- [ ] Schritt 3 – Zielarchitektur planen (`ARCHITECTURE.md`)
+- [x] Schritt 3 – Zielarchitektur planen (`ARCHITECTURE.md`)
 - [ ] Schritt 4 – Zentraler Store
 - [ ] Schritt 5 – `ModelView.jsx` aufteilen
 - [ ] Schritt 6 – Abläufe als Timeline
