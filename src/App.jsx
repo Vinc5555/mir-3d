@@ -7,12 +7,19 @@
 // Welche Abschnitte es gibt, steht in sections.js.
 // =============================================================================
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
 import ModelView from './ModelView.jsx'
-import { CLIMATES, THERMO_COLD, THERMO_HOT, isVideoScene, sceneEntry } from './scenes.js'
+import { THERMO_COLD, THERMO_HOT } from './scenes.js'
 import { sections } from './sections.js'
-import { selectBaseProjection, selectScenes, selectSection, useStore } from './store/useStore.js'
+import {
+  selectHasVideo,
+  selectScenes,
+  selectSection,
+  selectTemperature,
+  selectVideoPlaying,
+  useStore,
+} from './store/useStore.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 
 // Video in "taktile Wahrnehmung": so lange (ms) sieht man nach Beginn der Vibration
@@ -66,9 +73,6 @@ function ScrollHint() {
 // transformBox/transformOrigin: Die Säule wächst von unten nach oben.
 // -----------------------------------------------------------------------------
 const THERMO_START = 0.35
-
-// Anfangszustand der Abfolge nach dem Video: noch nichts sichtbar
-const EMPTY_VIEW = { scene: null, climate: null, temperature: null }
 
 // Zwei Hex-Farben mischen (t = 0 → a, t = 1 → b)
 function mixColors(a, b, t) {
@@ -161,7 +165,6 @@ export default function App() {
   const immersiveMode = useStore((s) => s.immersiveMode)
   const immersive = immersiveMode !== null
   const enterRoom = useStore((s) => s.enterRoom)
-  const exitRoom = useStore((s) => s.exitRoom)
 
   // Schalter "Hue Lights" (Lichtleisten über den Leinwänden) – nur in Abschnitten mit hueLights
   const hueOn = useStore((s) => s.hueOn)
@@ -187,74 +190,36 @@ export default function App() {
   // Surround-Einspielung: Status schreibt ModelView in den Store ('waiting', 'blocked', 'playing', 'done', …)
   const surroundStatus = useStore((s) => s.surroundStatus)
 
-  // Szenen des Abschnitts (z.B. ['forest', 'beach']) und die gewählte davon
-  // (Berechnung siehe selectBaseProjection im Store)
+  // Szenen des Abschnitts (z.B. ['forest', 'beach']) – für den Szene-Button
   const scenes = useStore(selectScenes)
-  const baseProjection = useStore(selectBaseProjection)
 
-  // Abfolge nach einem Video (scenes.js: after), z.B. Wüste → Winter.
-  //   sequence     = { section, steps, step } – in welchem Abschnitt, welcher Schritt
-  //   sequenceView = was gerade sichtbar ist: Bild, Raumgefühl, Temperatur. Wird pro
-  //                  Schritt zeitversetzt gesetzt (sceneDelay, climateDelay, …).
-  // Wechselt man den Abschnitt, gilt die Abfolge dort nicht (inSequence = false).
-  const [sequence, setSequence] = useState(null)
-  const [sequenceView, setSequenceView] = useState(EMPTY_VIEW)
-  const inSequence = sequence?.section === section.id
-  const projection = (inSequence && sequenceView.scene) || baseProjection
-  const climate = inSequence && sequenceView.climate ? CLIMATES[sequenceView.climate] : null
-  const temperature = inSequence ? sequenceView.temperature : null
-
-  // Video abspielen: Gespeichert wird die id des Abschnitts, in dem gestartet wurde –
-  // wechselt man den Abschnitt, passt sie nicht mehr und das Video gilt als gestoppt.
-  // useCallback: dieselbe Funktion bei jedem Zeichnen (ModelView reagiert sonst unnötig).
-  const [videoSection, setVideoSection] = useState(null)
-  const hasVideo = isVideoScene(projection)
-  const videoPlaying = hasVideo && videoSection === section.id
-  // Vibration hat begonnen (ModelView meldet true bei vibrateFrom, false beim Neustart)
-  const [rumbling, setRumbling] = useState(false)
-  const onVideoRumble = useCallback((active) => setRumbling(active), [setRumbling])
-
-  // Video zu Ende bzw. bei stopAt angehalten → gestoppt. Hat das Video eine Abfolge
-  // (after), startet sie jetzt: Die Kamera bleibt im Raum und man darf sich umschauen
-  // ('free'). Sonst fliegt sie – falls automatisch eingeflogen – wieder zurück.
-  const onVideoEnded = useCallback(() => {
-    setVideoSection(null)
-    setRumbling(false)
-    const after = sceneEntry(baseProjection)?.after
-    if (after?.length) {
-      setSequenceView(EMPTY_VIEW)
-      setSequence({ section: section.id, steps: after, step: 0 })
-      if (useStore.getState().immersiveMode === 'cinematic') useStore.setState({ immersiveMode: 'free' })
-    } else {
-      if (useStore.getState().immersiveMode === 'cinematic') exitRoom()
-    }
-  }, [setVideoSection, setRumbling, setSequenceView, setSequence, exitRoom, baseProjection, section.id])
+  // Abfolge nach einem Video (z.B. Wüste → Winter) und Video-Zustand stehen im Store.
+  // Hier wird nur abgeleitet, was die Oberfläche braucht (Berechnung siehe Selektoren).
+  const sequence = useStore((s) => s.sequence)
+  const temperature = useStore(selectTemperature)
+  const hasVideo = useStore(selectHasVideo)
+  const videoPlaying = useStore(selectVideoPlaying)
+  const toggleVideo = useStore((s) => s.toggleVideo)
+  // Vibration hat begonnen (ModelView setzt true bei vibrateFrom, false beim Neustart)
+  const rumbling = useStore((s) => s.rumbling)
+  const showInSequence = useStore((s) => s.showInSequence)
+  const nextSequenceStep = useStore((s) => s.nextSequenceStep)
 
   // Abfolge abspielen: Pro Schritt werden Bild, Raumgefühl und Temperatur jeweils
   // nach ihrer Verzögerung gesetzt; nach der Dauer des Schritts geht es zum nächsten.
-  // Nach dem letzten ist alles vorbei und die Kamera fliegt aus dem Raum.
+  // Nach dem letzten ist alles vorbei und die Kamera fliegt aus dem Raum (nextSequenceStep).
+  // Vorläufig hier mit setTimeout – wird in Schritt 6 zur GSAP-Timeline.
   useEffect(() => {
     if (!sequence) return
     const step = sequence.steps[sequence.step]
-    const later = (seconds, change) =>
-      setTimeout(() => setSequenceView((view) => ({ ...view, ...change })), (seconds ?? 0) * 1000)
+    const later = (seconds, change) => setTimeout(() => showInSequence(change), (seconds ?? 0) * 1000)
     const timers = []
     if (step.scene) timers.push(later(step.sceneDelay, { scene: step.scene }))
     if (step.climate) timers.push(later(step.climateDelay, { climate: step.climate }))
     if (step.temperature !== undefined) timers.push(later(step.temperatureDelay, { temperature: step.temperature }))
-    timers.push(
-      setTimeout(() => {
-        if (sequence.step + 1 < sequence.steps.length) {
-          setSequence({ ...sequence, step: sequence.step + 1 })
-        } else {
-          setSequence(null)
-          setSequenceView(EMPTY_VIEW)
-          exitRoom()
-        }
-      }, step.duration * 1000),
-    )
+    timers.push(setTimeout(nextSequenceStep, step.duration * 1000))
     return () => timers.forEach(clearTimeout)
-  }, [sequence, exitRoom])
+  }, [sequence, showInSequence, nextSequenceStep])
 
   // Ablauf: Sobald die Platte vibriert, VIDEO_FLY_IN_DELAY ms von außen zusehen,
   // dann automatisch in den Raum fliegen (falls man nicht schon drin ist).
@@ -294,12 +259,7 @@ export default function App() {
           highlight={section.highlight ?? null}
           transparentWalls={section.transparentWalls ?? false}
           surround={section.surround ?? false}
-          projection={projection}
           walkIn={section.walkIn ?? false}
-          videoPlaying={videoPlaying}
-          onVideoEnded={onVideoEnded}
-          onVideoRumble={onVideoRumble}
-          climate={climate}
         />
 
         {/* Thermometer während der Abfolge (erscheint mit dem ersten Temperaturwert) */}
@@ -377,7 +337,7 @@ export default function App() {
             {hasVideo && (
               <button
                 className="control scene-button"
-                onClick={() => setVideoSection(videoPlaying ? null : section.id)}
+                onClick={toggleVideo}
                 aria-label={videoPlaying ? 'Video anhalten' : 'Video abspielen'}
               >
                 Video

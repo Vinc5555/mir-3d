@@ -31,7 +31,7 @@ import {
 } from 'three'
 import { sceneEntry } from './scenes.js'
 import { asset } from './config/assets.js'
-import { selectHueLights, useStore } from './store/useStore.js'
+import { selectClimate, selectHueLights, selectProjection, selectVideoPlaying, useStore } from './store/useStore.js'
 import {
   audioAllowed,
   bassLevel,
@@ -1152,29 +1152,23 @@ function startSurround(state, parts, camera, onChange) {
 // highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. 'speaker') → diese Teile leuchten
 // transparentWalls = true → Wände werden halbdurchlässig
 // surround         = true → beim Betreten Surround-Einspielung (siehe startSurround)
-// projection       = Name eines Bildes/Videos aus PROJECTIONS (scenes.js) → auf den Leinwänden
-// videoPlaying     = true → Video der aktuellen Szene läuft (Bodenplatte vibriert mit dem Bass)
-// onVideoEnded     = wird aufgerufen, wenn das Video zu Ende ist (oder bei stopAt anhält)
-// onVideoRumble    = meldet true, sobald die Vibration beginnt (vibrateFrom erreicht),
-//                    und false beim Neustart des Videos
-// climate          = Raumgefühl { top, bottom, light } (Farben, siehe CLIMATES in scenes.js)
-//                    → Farb-Overlay mit Verlauf + farbiges Raumlicht; null = aus
 // walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
-// Aus dem Store (useStore) kommen: Hue Lights an/aus, Aufträge für Duftwolken,
-// Im-Raum-Modus (Betreten per Button, Verlassen per Esc schreibt ModelView selbst).
-// In den Store geschrieben wird außerdem der Surround-Status (für die Hinweise der App).
+// Aus dem Store (useStore) kommen:
+//   projection     = Name eines Bildes/Videos aus PROJECTIONS (scenes.js) → auf den Leinwänden
+//   videoPlaying   = Video der aktuellen Szene läuft (Bodenplatte vibriert mit dem Bass)
+//   climate        = Raumgefühl { top, bottom, light } (Farben, siehe CLIMATES in scenes.js)
+//                    → Farb-Overlay mit Verlauf + farbiges Raumlicht; null = aus
+//   Hue Lights an/aus, Aufträge für Duftwolken, Im-Raum-Modus
+// In den Store schreibt ModelView: Betreten (Button) / Verlassen (Esc) des Raums,
+// Surround-Status (für die Hinweise der App), Beginn der Vibration (setRumbling)
+// und das Ende des Videos (videoEnded, startet ggf. die Abfolge danach).
 function MIR({
   rotate,
   view,
   highlight,
   transparentWalls,
   surround,
-  projection,
   walkIn,
-  videoPlaying,
-  onVideoEnded,
-  onVideoRumble,
-  climate,
 }) {
   // Im Raum stehen (Store): immersive = Kamera steht im Raum,
   // lookAround = mit der Maus umherschauen (false = Blick fest nach vorne, beim Video)
@@ -1184,6 +1178,13 @@ function MIR({
   const enterRoomMode = useStore((s) => s.enterRoom)
   const exitRoom = useStore((s) => s.exitRoom)
   const setSurroundStatus = useStore((s) => s.setSurroundStatus)
+  // Bild/Video der Leinwände, Video läuft?, Raumgefühl der Abfolge (Store, siehe Selektoren)
+  const projection = useStore(selectProjection)
+  const videoPlaying = useStore(selectVideoPlaying)
+  const climate = useStore(selectClimate)
+  // Video zu Ende / Vibration hat begonnen – beides schreibt ModelView in den Store
+  const videoEnded = useStore((s) => s.videoEnded)
+  const setRumbling = useStore((s) => s.setRumbling)
   // Farben des Raumgefühls als Three.js-Farben (nur neu erzeugen, wenn es sich ändert)
   const climateColors = useMemo(
     () =>
@@ -1360,10 +1361,10 @@ function MIR({
         if (entry.sound) preloadSound(entry.sound.src) // startet später ohne Verzögerung
         video.onended = () => {
           resetVideo(texture) // zurück aufs Standbild für das nächste Mal
-          onVideoEnded?.()
+          videoEnded()
         }
-        if (texture.userData.atPoster) onVideoRumble?.(false) // Neustart: Vibration noch nicht begonnen
-        playVideo(texture).catch(() => onVideoEnded?.())
+        if (texture.userData.atPoster) setRumbling(false) // Neustart: Vibration noch nicht begonnen
+        playVideo(texture).catch(() => videoEnded())
       } else {
         video.pause()
         stopSceneSound(state) // Pause/Ende: Szenen-Sound sanft ausblenden
@@ -1372,7 +1373,7 @@ function MIR({
     return () => {
       cancelled = true
     }
-  }, [projection, videoPlaying, wallMaterial, onVideoEnded, onVideoRumble])
+  }, [projection, videoPlaying, wallMaterial, videoEnded, setRumbling])
 
   // Szene/Abschnitt verlassen → Video anhalten und auf das Standbild zurücksetzen
   useEffect(() => {
@@ -1519,10 +1520,10 @@ function MIR({
     // Vibriert wird nur im Zeitfenster vibrateFrom … stopAt (siehe videoTimeline)
     // Beginnt die Vibration, startet auch der Szenen-Sound (z.B. Raketenstart).
     const onRumble = (active) => {
-      onVideoRumble?.(active)
+      setRumbling(active)
       if (active) startSceneSound(vid, vid.texture.userData.entry)
     }
-    const running = vid.texture ? videoTimeline(vid.texture, onRumble, onVideoEnded) : false
+    const running = vid.texture ? videoTimeline(vid.texture, onRumble, videoEnded) : false
     // Bass aus dem Videoton und aus dem Szenen-Sound – der lautere zählt
     const bass = running
       ? Math.max(vid.analyser ? bassLevel(vid.analyser) : 0, vid.sound ? bassLevel(vid.sound.analyser) : 0)
@@ -1680,12 +1681,7 @@ export default function ModelView({
   highlight = null,
   transparentWalls = false,
   surround = false,
-  projection = null,
   walkIn = false,
-  videoPlaying = false,
-  onVideoEnded,
-  onVideoRumble,
-  climate = null,
 }) {
   return (
     // Canvas = die Zeichenfläche. Position der Kamera setzt fitCamera;
@@ -1705,12 +1701,7 @@ export default function ModelView({
           highlight={highlight}
           transparentWalls={transparentWalls}
           surround={surround}
-          projection={projection}
           walkIn={walkIn}
-          videoPlaying={videoPlaying}
-          climate={climate}
-          onVideoEnded={onVideoEnded}
-          onVideoRumble={onVideoRumble}
         />
       </Suspense>
     </Canvas>

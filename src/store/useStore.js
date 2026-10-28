@@ -16,6 +16,10 @@
 
 import { create } from 'zustand'
 import { sections } from '../sections.js'
+import { CLIMATES, isVideoScene, sceneEntry } from '../scenes.js'
+
+// Anfangszustand der Abfolge nach dem Video: noch nichts sichtbar
+const EMPTY_VIEW = { scene: null, climate: null, temperature: null }
 
 export const useStore = create((set) => ({
   // --- Navigation ---------------------------------------------------------
@@ -42,6 +46,54 @@ export const useStore = create((set) => ({
   // Die Oberfläche zeigt dazu passende Hinweise.
   surroundStatus: 'idle',
   setSurroundStatus: (surroundStatus) => set({ surroundStatus }),
+
+  // --- Video (Abschnitt "taktile Wahrnehmung") -----------------------------
+  // id des Abschnitts, in dem das Video gestartet wurde. Wechselt man den
+  // Abschnitt, passt sie nicht mehr und das Video gilt als gestoppt
+  // (siehe selectVideoPlaying).
+  videoSection: null,
+  // Vibration hat begonnen (vibrateFrom erreicht) – startet den Einflug in den Raum
+  rumbling: false,
+  setRumbling: (rumbling) => set({ rumbling }),
+  // Play/Pause-Button
+  toggleVideo: () =>
+    set((s) => ({ videoSection: selectVideoPlaying(s) ? null : selectSection(s).id })),
+  // Video zu Ende bzw. bei stopAt angehalten → gestoppt. Hat das Video eine Abfolge
+  // (after), startet sie jetzt: Die Kamera bleibt im Raum und man darf sich umschauen
+  // ('free'). Sonst fliegt sie – falls automatisch eingeflogen – wieder zurück.
+  videoEnded: () =>
+    set((s) => {
+      const after = sceneEntry(selectBaseProjection(s))?.after
+      const cinematic = s.immersiveMode === 'cinematic'
+      if (after?.length) {
+        return {
+          videoSection: null,
+          rumbling: false,
+          sequenceView: EMPTY_VIEW,
+          sequence: { section: selectSection(s).id, steps: after, step: 0 },
+          immersiveMode: cinematic ? 'free' : s.immersiveMode,
+        }
+      }
+      return { videoSection: null, rumbling: false, immersiveMode: cinematic ? null : s.immersiveMode }
+    }),
+
+  // --- Abfolge nach einem Video (scenes.js: after), z.B. Wüste → Winter ----
+  //   sequence     = { section, steps, step } – in welchem Abschnitt, welcher Schritt
+  //   sequenceView = was gerade sichtbar ist: Bild, Raumgefühl, Temperatur. Wird pro
+  //                  Schritt zeitversetzt gesetzt (sceneDelay, climateDelay, …).
+  // Wechselt man den Abschnitt, gilt die Abfolge dort nicht (siehe selectInSequence).
+  // Den zeitlichen Ablauf steuert vorerst ein Effekt in App.jsx (später eine Timeline).
+  sequence: null,
+  sequenceView: EMPTY_VIEW,
+  // Teil der Anzeige ändern, z.B. { climate: 'warm' }
+  showInSequence: (change) => set((s) => ({ sequenceView: { ...s.sequenceView, ...change } })),
+  // Nächster Schritt – nach dem letzten ist alles vorbei und die Kamera fliegt aus dem Raum
+  nextSequenceStep: () =>
+    set((s) =>
+      s.sequence.step + 1 < s.sequence.steps.length
+        ? { sequence: { ...s.sequence, step: s.sequence.step + 1 } }
+        : { sequence: null, sequenceView: EMPTY_VIEW, immersiveMode: null },
+    ),
 
   // --- Szenen -------------------------------------------------------------
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts.
@@ -88,6 +140,25 @@ export const selectBaseProjection = (s) => {
   const scenes = selectScenes(s)
   return scenes.length ? scenes[s.sceneIndex % scenes.length] : null
 }
+
+// Läuft die Abfolge nach dem Video im aktiven Abschnitt?
+const selectInSequence = (s) => s.sequence?.section === selectSection(s).id
+
+// Bild/Video auf den Leinwänden: während der Abfolge deren Bild, sonst die gewählte Szene
+export const selectProjection = (s) => (selectInSequence(s) && s.sequenceView.scene) || selectBaseProjection(s)
+
+// Raumgefühl der Abfolge als Farben { top, bottom, light } aus CLIMATES, sonst null
+export const selectClimate = (s) =>
+  selectInSequence(s) && s.sequenceView.climate ? CLIMATES[s.sequenceView.climate] : null
+
+// Temperatur der Abfolge (0 = kalt … 1 = heiß), null = kein Thermometer
+export const selectTemperature = (s) => (selectInSequence(s) ? s.sequenceView.temperature : null)
+
+// Ist die aktuelle Szene ein Video?
+export const selectHasVideo = (s) => isVideoScene(selectProjection(s))
+
+// Läuft das Video? Nur in dem Abschnitt, in dem es gestartet wurde
+export const selectVideoPlaying = (s) => selectHasVideo(s) && s.videoSection === selectSection(s).id
 
 // Leuchten die Hue Lights? Nur in Abschnitten mit hueLights und bei eingeschaltetem Schalter
 export const selectHueLights = (s) => (selectSection(s).hueLights ?? false) && s.hueOn
