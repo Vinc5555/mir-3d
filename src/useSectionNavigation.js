@@ -2,11 +2,12 @@
 // useSectionNavigation.js – Steuerung "Scrollen wechselt den Abschnitt"
 //
 // Das ist ein eigener React-Hook (Funktion, die mit "use" beginnt).
-// Er hört auf Mausrad, Tastatur und Touch-Gesten und zählt einen
-// Abschnitts-Index hoch oder runter. Die Seite selbst scrollt dabei nicht.
+// Er hört auf Mausrad, Tastatur und Touch-Gesten und zählt den
+// Abschnitts-Index im Store hoch oder runter. Die Seite selbst scrollt dabei nicht.
 // =============================================================================
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { useStore } from './store/useStore.js'
 
 // Sperrzeit nach einem Wechsel (in Millisekunden), damit ein Scroll-Schwung
 // (v.a. Touchpad, das viele Events hintereinander schickt) nicht mehrere
@@ -18,12 +19,10 @@ const WHEEL_THRESHOLD = 20
 // Minimale Wischdistanz auf Touch-Geräten (in Pixeln)
 const SWIPE_THRESHOLD = 50
 
-// count  = Anzahl der Abschnitte (damit der Index nicht über das Ende hinausläuft)
 // paused = true → Navigation gesperrt (z.B. während man im Raum steht)
-export function useSectionNavigation(count, paused = false) {
-  // useState: Wert, bei dessen Änderung React die Seite neu zeichnet.
-  // index = aktueller Abschnitt, setIndex = Funktion zum Ändern.
-  const [index, setIndex] = useState(0)
+export function useSectionNavigation(paused = false) {
+  // Abschnitt wechseln – der Index selbst steht im Store (sectionIndex)
+  const stepSection = useStore((s) => s.stepSection)
 
   // useRef: Wert, der sich zwischen den Neuzeichnungen merkt, aber selbst
   // KEIN Neuzeichnen auslöst – ideal für interne Hilfswerte.
@@ -31,17 +30,16 @@ export function useSectionNavigation(count, paused = false) {
   const touchStartY = useRef(null) // Y-Position, an der eine Wischgeste begann
 
   // Einen Schritt vor (direction = 1) oder zurück (direction = -1).
-  // Math.min/Math.max begrenzen den Wert auf 0 … count-1.
-  // useCallback: Die Funktion wird nur neu erzeugt, wenn sich count ändert.
+  // Die Begrenzung auf den ersten/letzten Abschnitt übernimmt der Store.
+  // useCallback: Die Funktion wird nur einmal erzeugt.
   const step = useCallback(
     (direction) => {
       // Noch in der Sperrzeit? Dann Eingabe ignorieren.
       if (performance.now() < lockedUntil.current) return
       lockedUntil.current = performance.now() + LOCK_MS
-      // i => ... : Rechnet mit dem aktuellsten Wert von index weiter
-      setIndex((i) => Math.min(count - 1, Math.max(0, i + direction)))
+      stepSection(direction)
     },
-    [count],
+    [stepSection],
   )
 
   // useEffect: Wird nach dem ersten Zeichnen ausgeführt. Hier melden wir die
@@ -98,7 +96,4 @@ export function useSectionNavigation(count, paused = false) {
       window.removeEventListener('touchend', onTouchEnd)
     }
   }, [step, paused]) // Effekt neu ausführen, wenn sich step oder paused ändert
-
-  // Nach außen geben wir den aktuellen Index zurück
-  return { index }
 }

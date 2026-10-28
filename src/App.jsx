@@ -12,6 +12,7 @@ import './App.css'
 import ModelView from './ModelView.jsx'
 import { CLIMATES, THERMO_COLD, THERMO_HOT, isVideoScene, sceneEntry } from './scenes.js'
 import { sections } from './sections.js'
+import { selectSection, useStore } from './store/useStore.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 
 // Video in "taktile Wahrnehmung": so lange (ms) sieht man nach Beginn der Vibration
@@ -175,14 +176,15 @@ export default function App() {
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts
   const [sceneIndex, setSceneIndex] = useState(0)
 
-  // index = Nummer des aktiven Abschnitts (0 = Startseite).
+  // index = Nummer des aktiven Abschnitts (0 = Startseite), steht im Store.
   // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und
-  // ändert index entsprechend. Bei jeder Änderung zeichnet React neu.
+  // ändert den Index im Store. Bei jeder Änderung zeichnet React neu.
   // Im Raum ist die Navigation gesperrt (Mausrad soll nicht den Abschnitt wechseln).
-  const { index } = useSectionNavigation(sections.length, immersive)
+  useSectionNavigation(immersive)
+  const index = useStore((s) => s.sectionIndex)
 
   // Das Daten-Objekt des aktiven Abschnitts aus sections.js
-  const section = sections[index]
+  const section = useStore(selectSection)
 
   // Surround-Einspielung: Status meldet ModelView ('waiting', 'blocked', 'playing', 'done', …)
   const [surroundStatus, setSurroundStatus] = useState('idle')
