@@ -4,23 +4,22 @@
 // Aufbau: Die Seite ist eine feste "Bühne" in Fenstergröße. Es wird nie
 // wirklich nach unten gescrollt – stattdessen merkt sich die App, welcher
 // Abschnitt gerade aktiv ist (index), und zeigt dessen Inhalte an.
-// Welche Abschnitte es gibt, steht in sections.js.
+// Welche Abschnitte es gibt, steht in config/sections.js.
+// Die einzelnen Teile der Oberfläche liegen in src/ui/, die 3D-Szene in ModelView.
 // =============================================================================
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import './App.css'
 import ModelView from './ModelView.jsx'
-import { THERMO_COLD, THERMO_HOT } from './config/scenes.js'
-import { sections } from './config/sections.js'
-import {
-  selectHasVideo,
-  selectScenes,
-  selectSection,
-  selectTemperature,
-  selectVideoPlaying,
-  useStore,
-} from './store/useStore.js'
+import { selectSection, selectTemperature, selectVideoPlaying, useStore } from './store/useStore.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
+import BrandTitle from './ui/BrandTitle.jsx'
+import { ImmersiveHint, SoundHints } from './ui/Hints.jsx'
+import ProgressBar from './ui/ProgressBar.jsx'
+import SceneControls from './ui/SceneControls.jsx'
+import ScrollHint from './ui/ScrollHint.jsx'
+import SectionContent from './ui/SectionContent.jsx'
+import Thermometer from './ui/Thermometer.jsx'
 
 // Video in "taktile Wahrnehmung": so lange (ms) sieht man nach Beginn der Vibration
 // (Rakete im Bild, vibrateFrom in scenes.js) von außen die Platte wackeln,
@@ -28,178 +27,26 @@ import { useSectionNavigation } from './useSectionNavigation.js'
 const VIDEO_FLY_IN_DELAY = 2000
 
 // -----------------------------------------------------------------------------
-// Titel "Mehrsinnlicher Interaktions Raum" mit hervorgehobenen Anfangsbuchstaben.
-// Die <b>-Tags werden in App.css orange und größer dargestellt.
-// -----------------------------------------------------------------------------
-function BrandTitle() {
-  return (
-    <h1 className="brand-title">
-      <span><b>M</b>ehrsinnlicher</span>
-      <span><b>I</b>nteraktions</span>
-      <span><b>R</b>aum</span>
-    </h1>
-  )
-}
-
-// -----------------------------------------------------------------------------
-// Maus-Symbol mit zwei Pfeilen nach unten – Hinweis auf der Startseite,
-// dass man scrollen soll. Als SVG direkt im Code gezeichnet:
-//   rect     = Umriss der Maus
-//   line     = Mausrad
-//   polyline = die beiden Pfeile (Chevrons) darunter
-// "currentColor" übernimmt die Textfarbe aus dem CSS.
-// aria-hidden: Screenreader überspringen das rein dekorative Element.
-// -----------------------------------------------------------------------------
-function ScrollHint() {
-  return (
-    <div className="scroll-hint" aria-hidden="true">
-      <svg viewBox="0 0 40 72" width="34">
-        <rect x="3" y="3" width="34" height="50" rx="17" fill="none" stroke="currentColor" strokeWidth="4" />
-        <line x1="20" y1="13" x2="20" y2="23" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-        <polyline points="11,56 20,63 29,56" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points="11,64 20,71 29,64" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <span>Scrollen</span>
-    </div>
-  )
-}
-
-// -----------------------------------------------------------------------------
-// Thermometer: Röhre mit Kugel und Skala. Die Säule (level 0 = kalt … 1 = heiß)
-// gleitet weich zum neuen Wert (CSS-Übergang); die Farbe ergibt sich aus der
-// Temperatur (kalt = blau … heiß = rot).
-// Beim Erscheinen startet die Säule bei THERMO_START und steigt/fällt dann zum
-// eigentlichen Wert – so sieht man die Temperatur steigen.
-// transformBox/transformOrigin: Die Säule wächst von unten nach oben.
-// -----------------------------------------------------------------------------
-const THERMO_START = 0.35
-
-// Zwei Hex-Farben mischen (t = 0 → a, t = 1 → b)
-function mixColors(a, b, t) {
-  const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-  const [ca, cb] = [channels(a), channels(b)]
-  return `rgb(${ca.map((v, i) => Math.round(v + (cb[i] - v) * t)).join(', ')})`
-}
-
-function Thermometer({ level }) {
-  const [shown, setShown] = useState(THERMO_START)
-  // kurz nach dem Erscheinen bzw. bei jeder Änderung zum Zielwert gleiten
-  // (setTimeout: das Startbild muss erst einmal gezeichnet sein, sonst gibt es keinen Übergang)
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(level), 60)
-    return () => clearTimeout(timer)
-  }, [level])
-  const fill = { fill: mixColors(THERMO_COLD, THERMO_HOT, shown), transition: 'fill 2.5s ease' }
-  return (
-    <div className="thermometer" role="img" aria-label={`Temperatur ${Math.round(level * 100)} %`}>
-      <svg viewBox="0 0 64 128" width="64">
-        {/* Umriss: Röhre + Kugel, die Naht dazwischen weiß übermalt */}
-        <rect x="22" y="8" width="20" height="86" rx="10" className="thermo-outline" />
-        <circle cx="32" cy="102" r="17" className="thermo-outline" />
-        <rect x="24.5" y="82" width="15" height="14" fill="#fff" />
-        {/* Füllung: Kugel + Säule */}
-        <circle cx="32" cy="102" r="11" style={fill} />
-        <rect
-          x="28"
-          y="14"
-          width="8"
-          height="88"
-          rx="4"
-          style={{
-            ...fill,
-            transform: `scaleY(${shown})`,
-            transformBox: 'fill-box',
-            transformOrigin: '50% 100%',
-            transition: 'transform 2.5s ease, fill 2.5s ease',
-          }}
-        />
-        {/* Skala */}
-        {[22, 34, 46, 58, 70].map((y) => (
-          <line key={y} x1="48" y1={y} x2="58" y2={y} className="thermo-tick" />
-        ))}
-      </svg>
-    </div>
-  )
-}
-
-// -----------------------------------------------------------------------------
-// Inhalt eines Abschnitts – je nach Layout etwas anderes:
-//   'text'  → Fließtext mit orangem Label ("Kurzbeschreibung – ...")
-//   'info'  → graue Info-Box mit mehreren Absätzen
-//   sonst   → (Startseite) nichts – der Scroll-Hinweis steht unten in der Bedienleisten-Zeile
-//
-// { section } in den Klammern ist "Destructuring": Die Komponente bekommt
-// ein Objekt mit Eigenschaften (props) und wir holen uns direkt section heraus.
-// -----------------------------------------------------------------------------
-function SectionContent({ section }) {
-  if (section.layout === 'text') {
-    return (
-      <p className="description">
-        <span className="description-label">{section.label}</span> – {section.text}
-      </p>
-    )
-  }
-
-  if (section.layout === 'info') {
-    return (
-      <aside className="info-box">
-        <h2>Info</h2>
-        {/* .map() erzeugt für jeden Eintrag im info-Array einen eigenen Absatz.
-            React braucht dabei einen eindeutigen "key" pro Element. */}
-        {section.info.map((line, i) => (
-          <p key={i}>{line}</p>
-        ))}
-      </aside>
-    )
-  }
-
-  return null
-}
-
-// -----------------------------------------------------------------------------
 // Hauptkomponente – wird in main.jsx in die Seite eingehängt.
 // -----------------------------------------------------------------------------
 export default function App() {
   // Im Raum stehen ('free' / 'cinematic' / null, siehe Store) – Infobox/Titel verschwinden.
   // Betreten und Verlassen (Esc) erledigt ModelView direkt im Store.
-  const immersiveMode = useStore((s) => s.immersiveMode)
-  const immersive = immersiveMode !== null
+  const immersive = useStore((s) => s.immersiveMode !== null)
   const enterRoom = useStore((s) => s.enterRoom)
 
-  // Schalter "Hue Lights" (Lichtleisten über den Leinwänden) – nur in Abschnitten mit hueLights
-  const hueOn = useStore((s) => s.hueOn)
-  const toggleHue = useStore((s) => s.toggleHue)
-
-  // Duft-Button: Jeder Klick legt im Store einen Auftrag an → Duftwolke im Raum
-  const releaseScent = useStore((s) => s.releaseScent)
-
-  // Nummer der angezeigten Szene in der projections-Liste des Abschnitts
-  const sceneIndex = useStore((s) => s.sceneIndex)
-  const nextScene = useStore((s) => s.nextScene)
-
-  // index = Nummer des aktiven Abschnitts (0 = Startseite), steht im Store.
-  // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und
-  // ändert den Index im Store. Bei jeder Änderung zeichnet React neu.
-  // Im Raum ist die Navigation gesperrt (Mausrad soll nicht den Abschnitt wechseln).
+  // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und ändert den
+  // Abschnitts-Index im Store. Im Raum ist die Navigation gesperrt
+  // (Mausrad soll nicht den Abschnitt wechseln).
   useSectionNavigation(immersive)
-  const index = useStore((s) => s.sectionIndex)
 
   // Das Daten-Objekt des aktiven Abschnitts aus sections.js
   const section = useStore(selectSection)
 
-  // Surround-Einspielung: Status schreibt ModelView in den Store ('waiting', 'blocked', 'playing', 'done', …)
-  const surroundStatus = useStore((s) => s.surroundStatus)
-
-  // Szenen des Abschnitts (z.B. ['forest', 'beach']) – für den Szene-Button
-  const scenes = useStore(selectScenes)
-
   // Abfolge nach einem Video (z.B. Wüste → Winter) und Video-Zustand stehen im Store.
-  // Hier wird nur abgeleitet, was die Oberfläche braucht (Berechnung siehe Selektoren).
   const sequence = useStore((s) => s.sequence)
   const temperature = useStore(selectTemperature)
-  const hasVideo = useStore(selectHasVideo)
   const videoPlaying = useStore(selectVideoPlaying)
-  const toggleVideo = useStore((s) => s.toggleVideo)
   // Vibration hat begonnen (ModelView setzt true bei vibrateFrom, false beim Neustart)
   const rumbling = useStore((s) => s.rumbling)
   const showInSequence = useStore((s) => s.showInSequence)
@@ -230,8 +77,6 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [videoPlaying, rumbling, enterRoom])
 
-  const showControls = !immersive && (section.hueLights || scenes.length > 1 || hasVideo || section.scent)
-
   return (
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
     // wo das Modell steht und wie die Inhalte angeordnet sind.
@@ -251,107 +96,11 @@ export default function App() {
       </div>
 
       {/* Zeile unter dem Modell (eigener Rasterbereich, überdeckt das Modell nie):
-          Bedienleiste, Hinweise zum Surround-Sound bzw. Scroll-Hinweis der Startseite */}
+          Scroll-Hinweis der Startseite, Bedienleiste, Hinweise zum Surround-Sound */}
       <div className="stage-footer">
         {section.layout === 'intro' && <ScrollHint />}
-
-        {/* Bedienleiste – nur in der Außenansicht, nicht im Raum */}
-        {showControls && (
-          <div className="scene-controls">
-            {/* Schalter Hue Lights.
-                role="switch" + aria-checked: Screenreader erkennen ihn als An/Aus-Schalter */}
-            {section.hueLights && (
-              <div className="control">
-                <span id="hue-label">Hue Lights</span>
-                <button
-                  className="switch"
-                  role="switch"
-                  aria-checked={hueOn}
-                  aria-labelledby="hue-label"
-                  onClick={toggleHue}
-                >
-                  <span className="switch-knob" />
-                </button>
-              </div>
-            )}
-
-            {/* Nächste Szene (nur wenn der Abschnitt mehr als eine hat) */}
-            {scenes.length > 1 && (
-              <button
-                className="control scene-button"
-                onClick={nextScene}
-                aria-label={`Nächste Szene (aktuell ${(sceneIndex % scenes.length) + 1} von ${scenes.length})`}
-              >
-                Szene
-                <svg viewBox="0 0 24 24" width="26" aria-hidden="true">
-                  <path d="M5 4 L17 12 L5 20 Z" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
-                  <line x1="20" y1="4" x2="20" y2="20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                </svg>
-              </button>
-            )}
-
-            {/* Duft ausgeben: Kreis mit Nase und Duftlinien (orange) → Duftwolke im Raum */}
-            {section.scent && (
-              <button className="scent-button" onClick={releaseScent} aria-label="Duft ausgeben">
-                <svg viewBox="0 0 48 48" width="52" aria-hidden="true">
-                  <circle cx="24" cy="24" r="21.5" fill="none" stroke="currentColor" strokeWidth="3" />
-                  {/* Nase: Nasenrücken links/rechts und Nasenflügel unten */}
-                  <path
-                    d="M20.5 11 C20.5 16 18.5 19.5 16.5 22 C14.6 24.4 15.6 27.6 18.4 27.3 C20 27.1 21 28.6 22.6 29 C23.6 29.2 24.4 29.2 25.4 29 C27 28.6 28 27.1 29.6 27.3 C32.4 27.6 33.4 24.4 31.5 22 C29.5 19.5 27.5 16 27.5 11"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  {/* Duftlinien, die aus der Nase strömen */}
-                  <path
-                    d="M19.5 31.5 C17.5 33.5 19.5 35 17.5 37.5 M23.5 32 C21.5 34.5 23.5 36.5 21 39.5 M27.5 31.5 C25.5 33.5 27.5 35 25.5 37.5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            )}
-
-            {/* Video abspielen / anhalten (nur wenn die aktuelle Szene ein Video ist).
-                Ein Klick ist nötig: Browser spielen Video mit Ton erst nach einer Nutzeraktion. */}
-            {hasVideo && (
-              <button
-                className="control scene-button"
-                onClick={toggleVideo}
-                aria-label={videoPlaying ? 'Video anhalten' : 'Video abspielen'}
-              >
-                Video
-                <svg viewBox="0 0 24 24" width="26" aria-hidden="true">
-                  {videoPlaying ? (
-                    <>
-                      <line x1="8" y1="5" x2="8" y2="19" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                      <line x1="16" y1="5" x2="16" y2="19" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-                    </>
-                  ) : (
-                    <path d="M7 4 L19 12 L7 20 Z" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-                  )}
-                </svg>
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Hinweise zur Surround-Einspielung:
-            blockiert → Browser braucht erst einen Klick/Tastendruck (startet dann von selbst),
-            läuft → Statusanzeige, fertig → Hinweis auf das Anklicken der Boxen */}
-        {section.surround && surroundStatus === 'blocked' && (
-          <p className="sound-hint" key="blocked">🔊 Klicke irgendwo, um den Surround-Sound zu hören</p>
-        )}
-        {section.surround && surroundStatus === 'playing' && (
-          <p className="sound-hint" key="playing">♪ Surround-Sound läuft …</p>
-        )}
-        {section.surround && surroundStatus === 'done' && (
-          <p className="sound-hint" key="done">Klicke auf eine Box, um sie einzeln zu hören</p>
-        )}
+        <SceneControls />
+        <SoundHints />
       </div>
 
       {/* Überschrift.
@@ -370,28 +119,8 @@ export default function App() {
         <SectionContent section={section} />
       </div>
 
-      {/* Senkrechte Fortschrittsleiste am rechten Rand.
-          Die Füllhöhe wird in Prozent berechnet:
-          erster Abschnitt = 0 %, letzter Abschnitt = 100 %.
-          role/aria-*: teilt Screenreadern mit, dass das ein Fortschrittsbalken ist. */}
-      <div
-        className="progress"
-        role="progressbar"
-        aria-label="Fortschritt"
-        aria-valuemin={1}
-        aria-valuemax={sections.length}
-        aria-valuenow={index + 1}
-      >
-        <div className="progress-fill" style={{ height: `${(index / (sections.length - 1)) * 100}%` }} />
-      </div>
-
-      {/* Hinweis im Raum: dezent unten am Rand (beim freien Umschauen mit Maus-Hinweis) */}
-      {immersive && (
-        <p className="immersive-hint">
-          {immersiveMode === 'free' && 'Maus bewegen zum Umschauen · '}
-          Zum Abbrechen <kbd>Esc</kbd> drücken
-        </p>
-      )}
+      <ProgressBar />
+      <ImmersiveHint />
     </main>
   )
 }

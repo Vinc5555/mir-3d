@@ -61,7 +61,9 @@ MIR_3D/
 │   └── videos/                Videos für die Leinwände
 └── src/
     ├── main.jsx               startet die React-App
-    ├── App.jsx                Seitenaufbau: Raster, Titel, Infobox, Bedienleiste, Abläufe
+    ├── App.jsx                Seitenaufbau (Raster) und vorläufig die Abläufe nach dem Video
+    ├── ui/                    Teile der Oberfläche: Bedienleiste, Thermometer, Hinweise, …
+    ├── icons/                 SVG-Icons (Maus, Szene, Duft, Play/Pause)
     ├── App.css / index.css    Layout (CSS Grid) und Gestaltung
     ├── ModelView.jsx          3D-Szene (wird gerade in Komponenten unter scene/ aufgeteilt)
     ├── scene/lib/             Rechenfunktionen der 3D-Szene (Kamera, Wände/UV, Surround, …)
