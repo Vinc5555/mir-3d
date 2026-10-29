@@ -3,12 +3,12 @@
 //
 // Verwendet React Three Fiber (@react-three/fiber): Damit lässt sich Three.js
 // (3D-Bibliothek für den Browser) wie normale React-Komponenten schreiben.
-// drei (@react-three/drei) liefert fertige Helfer wie useGLTF.
+// drei (@react-three/drei) liefert fertige Helfer wie Billboard.
 // =============================================================================
 
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Billboard, useGLTF } from '@react-three/drei'
+import { Billboard } from '@react-three/drei'
 import {
   AdditiveBlending,
   Box3,
@@ -30,17 +30,18 @@ import {
   VideoTexture,
 } from 'three'
 import { sceneEntry } from './config/scenes.js'
-import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH, WALL_MATERIAL } from './config/model.js'
+import { WALL_MATERIAL } from './config/model.js'
 import { HIGHLIGHT_COLOR, HOVER_COLOR, PULSE_COUNT, PULSE_PERIOD } from './config/look.js'
 import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
 import { EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, ROTATION_SPEED, VIEWS, BASE_FOV } from './config/views.js'
+import { useModel } from './scene/useModel.js'
 import { fitCamera } from './scene/lib/fitCamera.js'
 import { HUE_SAMPLES, hueColorsFor } from './scene/lib/hueColors.js'
 import { soundDirection } from './scene/lib/listener.js'
 import { measureMotion } from './scene/lib/motion.js'
 import { pulseLevel } from './scene/lib/pulse.js'
 import { directionalSpeakers, surroundWeights } from './scene/lib/surround.js'
-import { cropToAspect, mapCenterVideoUVs, splitWalls } from './scene/lib/wallMapping.js'
+import { cropToAspect, mapCenterVideoUVs } from './scene/lib/wallMapping.js'
 import { selectClimate, selectHueLights, selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
 import {
   audioAllowed,
@@ -804,9 +805,8 @@ function MIR() {
         : null,
     [climate],
   )
-  //laden der Datei – useGLTF lädt die .glb-Datei und liefert u.a. die "scene"
-  //(alle Objekte des Modells). Das Ergebnis wird zwischengespeichert.
-  const { scene } = useGLTF(MODEL_PATH)
+  // Modell samt gemeinsamer Daten (Mitte, Eckpunkte, Raum, Teile, …) – siehe scene/useModel.js
+  const { model, center, offset, points, parts, room, wallMaterial, roomBox, roomCenter, eye, plate, plateRest } = useModel()
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size) // Größe der Zeichenfläche in Pixeln
   const turntable = useRef() // "Drehteller", auf dem das Modell steht
@@ -829,105 +829,39 @@ function MIR() {
   const scentPuffs = useRef([]) // aktive Schwaden (siehe spawnScent / animateScent)
   const roomLightRef = useRef() // farbiges Raumlicht
 
-  // Einmalig nach dem Laden vorbereiten (useMemo = nur neu rechnen, wenn sich scene ändert):
-  //  - Kopie des Modells, damit wir es frei verschieben können
-  //  - Mittelpunkt bestimmen → Modell wird so verschoben, dass es um seine Mitte dreht
-  //  - alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera sammeln
-  //  - markierbare Teile (HIGHLIGHT_GROUPS) finden und vorbereiten
-  //  - Wände des Raums mit eigenem (durchlässig schaltbarem) Material versehen
-  const { model, offset, points, parts, room, wallMaterial, eye, hueGlow, plate, plateRest, ripples, screenPitch, scentCenter, lightPoint, climateOverlay } = useMemo(() => {
-    const model = scene.clone()
-    model.updateMatrixWorld(true)
-    const center = new Box3().setFromObject(model).getCenter(new Vector3())
-
-    const points = []
-    const parts = new Map() // Mesh → { group, material, level, hover, … }
-    let room = null
-    let wallMaterial = null
-    const v = new Vector3()
-    model.traverse((child) => {
-      if (!child.isMesh) return
-      // Der Zaubertrick: Jedes Material beidseitig ("DoubleSide") machen,
-      // sonst sind Flächen von hinten unsichtbar (z.B. Wände von innen).
-      child.material.side = DoubleSide
-
-      if (child.name === ROOM_MESH) {
-        room = child
-        wallMaterial = splitWalls(child)
-      }
-
-      // Markierbares Teil? Alle Teile des Modells teilen sich EIN Material –
-      // daher bekommt es eine eigene Kopie, sonst würde alles orange.
-      const group = Object.keys(HIGHLIGHT_GROUPS).find((key) => HIGHLIGHT_GROUPS[key].test(child.name))
-      if (group) {
-        child.material = child.material.clone()
-        parts.set(child, {
-          group,
-          material: child.material,
-          baseColor: child.material.color.clone(),
-          level: 0, // aktuelle Leuchtstärke 0…1
-          hover: 0, // aktuelle Hover-Stärke 0…1
-          focus: 0, // Anteil an der Surround-Einspielung 0…1
-          dim: 1, // Dimmung gerade nicht spielender Boxen (1 = ungedimmt)
-        })
-      }
-
-      const positions = child.geometry.attributes.position
-      for (let i = 0; i < positions.count; i++) {
-        v.fromBufferAttribute(positions, i).applyMatrix4(child.matrixWorld).sub(center)
-        points.push({ r: Math.hypot(v.x, v.z), y: v.y })
-      }
-    })
-
-    // Hue Lights als Kind des Raums: bewegen/drehen sich automatisch mit
-    // (erst nach traverse anhängen, sonst würde traverse sie mit durchlaufen)
-    const hueGlow = createHueGlow(room.geometry)
-    room.add(hueGlow)
-    // Farb-Overlay für Wärme/Kälte, ebenfalls als Kind des Raums
-    const climateOverlay = createClimateOverlay(room.geometry)
-    room.add(climateOverlay)
-
-    // Augenpunkt im Raum: Mitte der Grundfläche, EYE_HEIGHT über dem Boden
-    // (relativ zur Modellmitte, also in den Koordinaten des Drehtellers)
-    const roomBox = new Box3().setFromObject(room)
-    const roomCenter = roomBox.getCenter(new Vector3())
-    const eye = new Vector3(roomCenter.x, roomBox.min.y + EYE_HEIGHT, roomCenter.z).sub(center)
-
+  // Zusatzobjekte am Modell, die zu einzelnen Funktionen gehören (werden mit diesen
+  // später eigene Komponenten): Hue Lights, Farb-Overlay für Wärme/Kälte, Wellen um die
+  // Bodenplatte, dazu Blickwinkel beim Einflug sowie Punkte für Duftwolke und Raumlicht.
+  const { hueGlow, climateOverlay, ripples, screenPitch, scentCenter, lightPoint } = useMemo(() => {
     // Blick beim automatischen Einflug (Video): frontal, aber so weit nach unten
     // geneigt, dass die Oberkante der Rückwand (Leinwand) genau am oberen Bildrand liegt.
     // Winkel zur Oberkante (über Augenhöhe) minus halber Sichtwinkel = Neigung.
     const toTop = Math.atan2(roomBox.max.y - (roomBox.min.y + EYE_HEIGHT), roomBox.max.z - roomCenter.z)
-    const screenPitch = toTop - MathUtils.degToRad(IMMERSIVE_FOV / 2)
-
-    // Mitte der Duftwolke: Raummitte, SCENT_HEIGHT über dem Boden (Drehteller-Koordinaten)
-    const scentCenter = new Vector3(roomCenter.x, roomBox.min.y + SCENT_HEIGHT, roomCenter.z).sub(center)
-    // Position des Raumlichts: Raummitte, ROOM_LIGHT_HEIGHT über dem Boden
-    const lightPoint = new Vector3(roomCenter.x, roomBox.min.y + ROOM_LIGHT_HEIGHT, roomCenter.z).sub(center)
-
-    // Bodenplatte + ihre Ruheposition (für die Vibration beim Video) und die Wellen
-    const plate = [...parts].find(([, part]) => part.group === 'floor')?.[0] ?? null
-    const plateRest = plate ? plate.position.clone() : null
-    const ripples = plate ? createRipples(plate) : null
-    if (ripples) plate.parent.add(ripples) // neben (nicht an) die Platte: Wellen zittern nicht mit
-
     return {
-      screenPitch,
-      scentCenter,
-      lightPoint,
-      ripples,
-      model,
-      offset: model.position.clone().sub(center),
-      points,
-      parts,
-      room,
-      wallMaterial,
-      eye,
-      hueGlow,
-      climateOverlay,
-      plate,
-      plateRest,
+      // Hue Lights und Farb-Overlay als Kinder des Raums: bewegen/drehen sich automatisch mit
+      hueGlow: createHueGlow(room.geometry),
+      climateOverlay: createClimateOverlay(room.geometry),
+      // Wellen um die Bodenplatte
+      ripples: plate ? createRipples(plate) : null,
+      screenPitch: toTop - MathUtils.degToRad(IMMERSIVE_FOV / 2),
+      // Mitte der Duftwolke: Raummitte, SCENT_HEIGHT über dem Boden (Drehteller-Koordinaten)
+      scentCenter: new Vector3(roomCenter.x, roomBox.min.y + SCENT_HEIGHT, roomCenter.z).sub(center),
+      // Position des Raumlichts: Raummitte, ROOM_LIGHT_HEIGHT über dem Boden
+      lightPoint: new Vector3(roomCenter.x, roomBox.min.y + ROOM_LIGHT_HEIGHT, roomCenter.z).sub(center),
     }
-  }, [scene])
+  }, [room, plate, roomBox, roomCenter, center])
+
+  // Zusatzobjekte anhängen und beim Abbau wieder entfernen. Das Modell selbst wird
+  // zwischengespeichert (useModel) – ohne Entfernen hinge es nach einem Neuaufbau
+  // (z.B. Hot Reload) doppelt daran.
+  useLayoutEffect(() => {
+    room.add(hueGlow, climateOverlay)
+    if (ripples) plate.parent.add(ripples) // neben (nicht an) die Platte: Wellen zittern nicht mit
+    return () => {
+      room.remove(hueGlow, climateOverlay)
+      ripples?.removeFromParent()
+    }
+  }, [room, plate, hueGlow, climateOverlay, ripples])
 
   // Abschnitt gewechselt → Puls neu starten (Startzeit setzt useFrame) und Hover zurücksetzen
   useEffect(() => {
@@ -1304,7 +1238,3 @@ export default function ModelView() {
     </Canvas>
   )
 }
-
-// Startet das Laden der Modell-Datei schon beim Import dieser Datei –
-// so ist das Modell schneller sichtbar.
-useGLTF.preload(MODEL_PATH)

@@ -250,6 +250,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 2. **Icons und UI-Teile aus `App.jsx`** → `icons/`, `ui/`. Nur HTML, keine 3D-Logik.
    *Erledigt.* `SoundHints` und `ImmersiveHint` liegen gemeinsam in `ui/Hints.jsx`. Play und Pause sind ein Icon (`PlayPauseIcon`). Die Bedienleiste, die Hinweise und die Fortschrittsleiste lesen den Store selbst.
 3. **`useModel`** herauslösen: gemeinsame Datenbasis für alle folgenden Komponenten.
+   *Erledigt.* Das aufbereitete Modell wird pro geladener Datei zwischengespeichert (`WeakMap`), damit alle Komponenten dieselbe Kopie bekommen. Zusätzlich liefert der Hook `center`, `roomBox` und `roomCenter`. Hue-Leiste, Klima-Overlay und Platten-Wellen werden vorerst in ModelView erzeugt und per `useLayoutEffect` an- und abgehängt. Sie ziehen mit ihren Komponenten um.
 4. **WalkInOrb**: in sich geschlossen.
 5. **SoundWaves, ScentCloud** mit `useEffectPool`: unabhängig, nur Store-Listen.
 6. **HueLights**, dann **Climate**: eigene Meshes, wenig Verflechtung.

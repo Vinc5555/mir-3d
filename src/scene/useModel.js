@@ -1,0 +1,114 @@
+// =============================================================================
+// useModel.js – lädt das 3D-Modell und bereitet es EINMAL für alle Komponenten auf
+//
+// Liefert die gemeinsame Datenbasis der 3D-Szene:
+//   model        Kopie des Modells (frei verschiebbar), offset = Verschiebung auf die Drehachse
+//   center       Mitte des Modells (Drehachse)
+//   points       alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera
+//   parts        markierbare Teile (HIGHLIGHT_GROUPS): Mesh → { group, material, … }
+//   room         Raum-Objekt (Wände, Boden, Decke), wallMaterial = Material der Wände
+//   roomBox      Ausdehnung des Raums, roomCenter = seine Mitte (Modell-Koordinaten)
+//   eye          Augenpunkt im Raum (relativ zur Modellmitte = Drehteller-Koordinaten)
+//   plate        Bodenplatte, plateRest = ihre Ruheposition
+//
+// Warum ein Zwischenspeicher statt useMemo: Mehrere Komponenten rufen useModel()
+// auf. useMemo würde für jede eine eigene Kopie des Modells anlegen – die Kopie
+// muss aber für alle dieselbe sein. Daher wird pro geladener Datei (gltf.scene)
+// genau einmal aufbereitet und das Ergebnis wiederverwendet.
+// =============================================================================
+
+import { useGLTF } from '@react-three/drei'
+import { Box3, DoubleSide, Vector3 } from 'three'
+import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH } from '../config/model.js'
+import { EYE_HEIGHT } from '../config/views.js'
+import { splitWalls } from './lib/wallMapping.js'
+
+const prepared = new WeakMap() // gltf.scene → aufbereitete Daten
+
+export function useModel() {
+  // useGLTF lädt die .glb-Datei und liefert u.a. die "scene" (alle Objekte des
+  // Modells). Das Ergebnis wird zwischengespeichert.
+  const { scene } = useGLTF(MODEL_PATH)
+  if (!prepared.has(scene)) prepared.set(scene, prepareModel(scene))
+  return prepared.get(scene)
+}
+
+// Einmalig nach dem Laden vorbereiten:
+//  - Kopie des Modells, damit wir es frei verschieben können
+//  - Mittelpunkt bestimmen → Modell wird so verschoben, dass es um seine Mitte dreht
+//  - alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera sammeln
+//  - markierbare Teile (HIGHLIGHT_GROUPS) finden und vorbereiten
+//  - Wände des Raums mit eigenem (durchlässig schaltbarem) Material versehen
+function prepareModel(scene) {
+  const model = scene.clone()
+  model.updateMatrixWorld(true)
+  const center = new Box3().setFromObject(model).getCenter(new Vector3())
+
+  const points = []
+  const parts = new Map() // Mesh → { group, material, level, hover, … }
+  let room = null
+  let wallMaterial = null
+  const v = new Vector3()
+  model.traverse((child) => {
+    if (!child.isMesh) return
+    // Der Zaubertrick: Jedes Material beidseitig ("DoubleSide") machen,
+    // sonst sind Flächen von hinten unsichtbar (z.B. Wände von innen).
+    child.material.side = DoubleSide
+
+    if (child.name === ROOM_MESH) {
+      room = child
+      wallMaterial = splitWalls(child)
+    }
+
+    // Markierbares Teil? Alle Teile des Modells teilen sich EIN Material –
+    // daher bekommt es eine eigene Kopie, sonst würde alles orange.
+    const group = Object.keys(HIGHLIGHT_GROUPS).find((key) => HIGHLIGHT_GROUPS[key].test(child.name))
+    if (group) {
+      child.material = child.material.clone()
+      parts.set(child, {
+        group,
+        material: child.material,
+        baseColor: child.material.color.clone(),
+        level: 0, // aktuelle Leuchtstärke 0…1
+        hover: 0, // aktuelle Hover-Stärke 0…1
+        focus: 0, // Anteil an der Surround-Einspielung 0…1
+        dim: 1, // Dimmung gerade nicht spielender Boxen (1 = ungedimmt)
+      })
+    }
+
+    const positions = child.geometry.attributes.position
+    for (let i = 0; i < positions.count; i++) {
+      v.fromBufferAttribute(positions, i).applyMatrix4(child.matrixWorld).sub(center)
+      points.push({ r: Math.hypot(v.x, v.z), y: v.y })
+    }
+  })
+
+  // Augenpunkt im Raum: Mitte der Grundfläche, EYE_HEIGHT über dem Boden
+  // (relativ zur Modellmitte, also in den Koordinaten des Drehtellers)
+  const roomBox = new Box3().setFromObject(room)
+  const roomCenter = roomBox.getCenter(new Vector3())
+  const eye = new Vector3(roomCenter.x, roomBox.min.y + EYE_HEIGHT, roomCenter.z).sub(center)
+
+  // Bodenplatte + ihre Ruheposition (für die Vibration beim Video)
+  const plate = [...parts].find(([, part]) => part.group === 'floor')?.[0] ?? null
+  const plateRest = plate ? plate.position.clone() : null
+
+  return {
+    model,
+    center,
+    offset: model.position.clone().sub(center),
+    points,
+    parts,
+    room,
+    wallMaterial,
+    roomBox,
+    roomCenter,
+    eye,
+    plate,
+    plateRest,
+  }
+}
+
+// Startet das Laden der Modell-Datei schon beim Import dieser Datei –
+// so ist das Modell schneller sichtbar.
+useGLTF.preload(MODEL_PATH)
