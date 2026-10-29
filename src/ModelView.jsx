@@ -19,9 +19,6 @@ import {
   Mesh,
   RingGeometry,
   MeshBasicMaterial,
-  CanvasTexture,
-  Sprite,
-  SpriteMaterial,
   SRGBColorSpace,
   TextureLoader,
   Vector3,
@@ -34,6 +31,8 @@ import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
 import { EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, ROTATION_SPEED, VIEWS, BASE_FOV } from './config/views.js'
 import { useModel } from './scene/useModel.js'
 import WalkInOrb from './scene/WalkInOrb.jsx'
+import ScentCloud from './scene/effects/ScentCloud.jsx'
+import SoundWaves from './scene/effects/SoundWaves.jsx'
 import { fitCamera } from './scene/lib/fitCamera.js'
 import { HUE_SAMPLES, hueColorsFor } from './scene/lib/hueColors.js'
 import { soundDirection } from './scene/lib/listener.js'
@@ -234,152 +233,6 @@ function animateRipples(group, level, time) {
     ring.scale.setScalar(group.userData.baseScale * (1 + phase * (RIPPLE_GROWTH - 1)))
     ring.material.opacity = level * (1 - phase) * 0.9
   })
-}
-
-// ---------- Schallwellen beim Klick auf einen Lautsprecher ----------
-// Drei orange Bögen ")))" pro Klick: Sie gehen vom Lautsprecher aus, wachsen,
-// öffnen sich Richtung Raummitte und verblassen – visuelles Feedback zum Beep.
-const WAVE_COUNT = 3 // Bögen pro Klick
-const WAVE_GAP = 0.18 // Sekunden zwischen den Bögen
-const WAVE_LIFE = 1.1 // Lebensdauer eines Bogens in Sekunden
-const WAVE_MAX_RADIUS = 1.4 // Endgröße eines Bogens in Metern
-const WAVE_ARC = MathUtils.degToRad(110) // Öffnungswinkel eines Bogens
-// Ein Ringstück um die x-Achse herum (wird pro Bogen gedreht und skaliert)
-const WAVE_GEOMETRY = new RingGeometry(0.88, 1, 32, 1, -WAVE_ARC / 2, WAVE_ARC)
-
-// Bögen für einen Klick anlegen: origin = Lautsprecher, target = Raummitte (Welt)
-function spawnWaves(group, waves, origin, target, now) {
-  for (let i = 0; i < WAVE_COUNT; i++) {
-    const material = new MeshBasicMaterial({
-      color: HIGHLIGHT_COLOR,
-      transparent: true,
-      opacity: 0,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-      side: DoubleSide,
-    })
-    const mesh = new Mesh(WAVE_GEOMETRY, material)
-    mesh.raycast = () => {} // Bögen sollen keine Klicks abfangen
-    mesh.renderOrder = 12
-    mesh.visible = false
-    group.add(mesh)
-    waves.push({ mesh, origin, target, start: now + i * WAVE_GAP })
-  }
-}
-
-// Bögen bewegen: Jeder Bogen dreht sich zur Kamera (wirkt aus jedem Winkel wie ")"),
-// zeigt auf dem Bildschirm vom Lautsprecher Richtung Raummitte, wächst und verblasst.
-// Abgelaufene Bögen werden entfernt.
-function animateWaves(group, waves, camera, now) {
-  for (let i = waves.length - 1; i >= 0; i--) {
-    const wave = waves[i]
-    const progress = (now - wave.start) / WAVE_LIFE // 0 = Start … 1 = vorbei
-    if (progress >= 1) {
-      group.remove(wave.mesh)
-      wave.mesh.material.dispose()
-      waves.splice(i, 1)
-      continue
-    }
-    wave.mesh.visible = progress >= 0
-    if (progress < 0) continue // dieser Bogen startet noch etwas später
-
-    // Richtung auf dem Bildschirm: Lautsprecher und Raummitte projizieren
-    const a = wave.origin.clone().project(camera)
-    const b = wave.target.clone().project(camera)
-    const angle = Math.atan2(b.y - a.y, (b.x - a.x) * camera.aspect)
-
-    wave.mesh.position.copy(wave.origin)
-    wave.mesh.quaternion.copy(camera.quaternion) // flach zur Kamera
-    wave.mesh.rotateZ(angle) // Bogen öffnet sich in Richtung Raummitte
-    wave.mesh.scale.setScalar(MathUtils.lerp(0.12, WAVE_MAX_RADIUS, progress))
-    wave.mesh.material.opacity = (1 - progress) * 0.9
-  }
-}
-
-// ---------- Duftwolke (Geruchsausgabe, Button in der App) ----------
-// Viele weiche, halbdurchlässige lila "Schwaden" (Sprites = Bilder, die immer zur
-// Kamera zeigen) quellen aus der Raummitte, dehnen sich aus und verblassen.
-const SCENT_COLOR = '#9a6ad6' // Lila (Lavendel)
-const SCENT_PUFFS = 26 // Anzahl Schwaden pro Klick
-const SCENT_LIFE = 5 // Sekunden, bis eine Wolke verblasst ist
-const SCENT_HEIGHT = 1.3 // Höhe der Wolkenmitte über dem Boden (m)
-const SCENT_START_RADIUS = 0.3 // anfängliche Ausdehnung der Wolke (m)
-const SCENT_END_RADIUS = 1.6 // Ausdehnung am Ende (m) – Raum ist 4 m breit
-const SCENT_OPACITY = 0.4 // Deckkraft einer Schwade auf dem Höhepunkt
-
-// Weicher runder Fleck (innen deckend, nach außen durchsichtig) als Bild für die
-// Schwaden – einmal per Canvas gemalt und für alle wiederverwendet
-let puffTexture = null
-function getPuffTexture() {
-  if (!puffTexture) {
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 128
-    const context = canvas.getContext('2d')
-    const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64)
-    gradient.addColorStop(0, 'rgba(255,255,255,1)')
-    gradient.addColorStop(0.4, 'rgba(255,255,255,0.6)')
-    gradient.addColorStop(1, 'rgba(255,255,255,0)')
-    context.fillStyle = gradient
-    context.fillRect(0, 0, 128, 128)
-    puffTexture = new CanvasTexture(canvas)
-  }
-  return puffTexture
-}
-
-// Eine Duftwolke anlegen: SCENT_PUFFS Schwaden mit zufälliger Richtung (eher
-// waagerecht als senkrecht), Größe, Drehung und leicht versetztem Start
-function spawnScent(group, puffs, center, now) {
-  for (let i = 0; i < SCENT_PUFFS; i++) {
-    const direction = new Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).normalize()
-    const sprite = new Sprite(
-      new SpriteMaterial({
-        map: getPuffTexture(),
-        color: SCENT_COLOR,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false, // Schwaden verdecken sich nicht gegenseitig hart
-      }),
-    )
-    sprite.raycast = () => {} // Wolke soll keine Klicks abfangen
-    sprite.visible = false
-    group.add(sprite)
-    puffs.push({
-      sprite,
-      center,
-      direction,
-      start: now + Math.random() * 0.5,
-      size: 0.6 + Math.random() * 0.6,
-      spin: (Math.random() - 0.5) * 1.5,
-      distance: 0.5 + Math.random() * 0.5, // wie weit diese Schwade nach außen wandert (Anteil)
-    })
-  }
-}
-
-// Wolke bewegen: Schwaden quellen schnell auf und werden dann langsamer (ease-out),
-// steigen leicht auf, blenden kurz ein und lange aus. Abgelaufene werden entfernt.
-function animateScent(group, puffs, now) {
-  for (let i = puffs.length - 1; i >= 0; i--) {
-    const puff = puffs[i]
-    const progress = (now - puff.start) / SCENT_LIFE // 0 = Start … 1 = verblasst
-    if (progress >= 1) {
-      group.remove(puff.sprite)
-      puff.sprite.material.dispose()
-      puffs.splice(i, 1)
-      continue
-    }
-    puff.sprite.visible = progress >= 0
-    if (progress < 0) continue
-
-    const spread = 1 - Math.pow(1 - progress, 3) // ease-out: erst schnell, dann langsam
-    const radius = MathUtils.lerp(SCENT_START_RADIUS, SCENT_END_RADIUS, spread) * puff.distance
-    puff.sprite.position.copy(puff.center).addScaledVector(puff.direction, radius)
-    puff.sprite.position.y += progress * 0.4 // Duft steigt leicht auf
-    puff.sprite.scale.setScalar(puff.size * (1 + spread * 2.2))
-    const fade = progress < 0.15 ? progress / 0.15 : (1 - progress) / 0.85 // ein- und ausblenden
-    puff.sprite.material.opacity = SCENT_OPACITY * fade
-    puff.sprite.material.rotation = puff.spin * progress
-  }
 }
 
 // Farb-Overlay: Kopie der Raumflächen (Wände, Boden, Decke), 2 % nach innen
@@ -772,6 +625,7 @@ function MIR() {
   const lookAround = immersiveMode === 'free'
   const exitRoom = useStore((s) => s.exitRoom)
   const setSurroundStatus = useStore((s) => s.setSurroundStatus)
+  const pingSpeaker = useStore((s) => s.pingSpeaker)
   // Bild/Video der Leinwände, Video läuft?, Raumgefühl der Abfolge (Store, siehe Selektoren)
   const projection = useStore(selectProjection)
   const videoPlaying = useStore(selectVideoPlaying)
@@ -802,16 +656,12 @@ function MIR() {
   // Im Raum: Fortschritt des Kameraflugs k (0 = außen … 1 = innen) und Blickrichtung
   const immersion = useRef({ k: 0, yaw: 0, pitch: 0 })
   const gl = useThree((state) => state.gl) // Renderer – gl.domElement ist das <canvas>
-  const wavesGroup = useRef() // Schallwellen beim Klick auf einen Lautsprecher
-  const waves = useRef([]) // aktive Bögen (siehe spawnWaves / animateWaves)
-  const scentGroup = useRef() // Duftwolken
-  const scentPuffs = useRef([]) // aktive Schwaden (siehe spawnScent / animateScent)
   const roomLightRef = useRef() // farbiges Raumlicht
 
   // Zusatzobjekte am Modell, die zu einzelnen Funktionen gehören (werden mit diesen
   // später eigene Komponenten): Hue Lights, Farb-Overlay für Wärme/Kälte, Wellen um die
-  // Bodenplatte, dazu Blickwinkel beim Einflug sowie Punkte für Duftwolke und Raumlicht.
-  const { hueGlow, climateOverlay, ripples, screenPitch, scentCenter, lightPoint } = useMemo(() => {
+  // Bodenplatte, dazu Blickwinkel beim Einflug und Position des Raumlichts.
+  const { hueGlow, climateOverlay, ripples, screenPitch, lightPoint } = useMemo(() => {
     // Blick beim automatischen Einflug (Video): frontal, aber so weit nach unten
     // geneigt, dass die Oberkante der Rückwand (Leinwand) genau am oberen Bildrand liegt.
     // Winkel zur Oberkante (über Augenhöhe) minus halber Sichtwinkel = Neigung.
@@ -823,8 +673,6 @@ function MIR() {
       // Wellen um die Bodenplatte
       ripples: plate ? createRipples(plate) : null,
       screenPitch: toTop - MathUtils.degToRad(IMMERSIVE_FOV / 2),
-      // Mitte der Duftwolke: Raummitte, SCENT_HEIGHT über dem Boden (Drehteller-Koordinaten)
-      scentCenter: new Vector3(roomCenter.x, roomBox.min.y + SCENT_HEIGHT, roomCenter.z).sub(center),
       // Position des Raumlichts: Raummitte, ROOM_LIGHT_HEIGHT über dem Boden
       lightPoint: new Vector3(roomCenter.x, roomBox.min.y + ROOM_LIGHT_HEIGHT, roomCenter.z).sub(center),
     }
@@ -1088,17 +936,6 @@ function MIR() {
     // Leuchten der markierten Teile aktualisieren (siehe animateHighlight)
     const pulse = highlight ? pulseLevel(sinceHighlight) : 0
     animateHighlight(parts, highlight, hoveredPart.current, pulse, delta, weights, rumble)
-
-    // Schallwellen der angeklickten Lautsprecher (gleiche Zeitbasis wie beim Anlegen)
-    animateWaves(wavesGroup.current, waves.current, camera, performance.now() / 1000)
-    // Duft-Button geklickt → je Auftrag eine Duftwolke in der Raummitte erscheinen lassen
-    // (Startzeit = Zeitpunkt des Klicks). Die Raummitte dreht mit dem Modell (Drehteller) mit.
-    if (store.scentBursts.length) {
-      const center = scentCenter.clone().applyAxisAngle(UP, t.rotation.y)
-      for (const burst of store.scentBursts) spawnScent(scentGroup.current, scentPuffs.current, center, burst.time)
-      store.takeScentBursts()
-    }
-    animateScent(scentGroup.current, scentPuffs.current, performance.now() / 1000)
   }, -1)
 
   // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
@@ -1131,7 +968,7 @@ function MIR() {
 
   // Klick auf einen leuchtenden Lautsprecher: Beep aus dessen Richtung
   // (relativ zur Kameraansicht, siehe soundDirection) abspielen und Schallwellen
-  // vom Lautsprecher in Richtung Raummitte (Augenhöhe) aussenden.
+  // vom Lautsprecher in Richtung Raummitte (Augenhöhe) aussenden (Auftrag an SoundWaves).
   const onClick = (e) => {
     e.stopPropagation()
     const object = frontHit(e)
@@ -1139,8 +976,8 @@ function MIR() {
     if (part && part.group === highlight && part.group === 'speaker' && clickable()) {
       playSpatialSound(SPEAKER_SOUND, soundDirection(object, camera))
       const origin = new Box3().setFromObject(object).getCenter(new Vector3())
-      const roomCenter = eye.clone().applyAxisAngle(UP, turntable.current.rotation.y)
-      spawnWaves(wavesGroup.current, waves.current, origin, roomCenter, performance.now() / 1000)
+      const target = eye.clone().applyAxisAngle(UP, turntable.current.rotation.y)
+      pingSpeaker(origin.toArray(), target.toArray())
     }
   }
 
@@ -1152,8 +989,8 @@ function MIR() {
       <group ref={turntable} onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick}>
         <primitive object={model} position={offset} />
       </group>
-      <group ref={wavesGroup} />
-      <group ref={scentGroup} />
+      <SoundWaves />
+      <ScentCloud turntable={turntable} />
       {/* Farbiges Raumlicht: decay 0 = wird mit der Entfernung nicht schwächer */}
       <pointLight ref={roomLightRef} intensity={0} decay={0} visible={false} />
       <WalkInOrb turntable={turntable} />

@@ -254,6 +254,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 4. **WalkInOrb**: in sich geschlossen.
    *Erledigt.* Den Drehteller bekommt der Orb vorerst als Ref von ModelView. Mit Turntable (Punkt 10) wird das neu geregelt. **Reihenfolge pro Bild:** ModelView rechnet Drehteller und Kamera mit `useFrame`-Priorität −1 *vor* allen Feature-Komponenten. Negative Prioritäten ändern nichts am automatischen Zeichnen, nur positive tun das. Gemeinsame Hilfsfunktion `fade()` (weiches Ein-/Ausblenden) in `scene/lib/pulse.js`. Der Orb legt pro Bild keinen neuen Vektor mehr an.
 5. **SoundWaves, ScentCloud** mit `useEffectPool`: unabhängig, nur Store-Listen.
+   *Erledigt.* `useEffectPool` ist eine kleine Klasse mit eigener `Group`: `add`, `update(now, animate)` und Aufräumen beim Abbau. Der Lautsprecher-Klick (noch in ModelView) legt über `pingSpeaker` einen Auftrag `speakerPings` an, mit Positionen als `[x, y, z]`, nicht als Three.js-Objekte. Die Bildschirm-Projektion der Bögen nutzt wiederverwendete Vektoren, pro Bild wird nichts mehr neu angelegt.
 6. **HueLights**, dann **Climate**: eigene Meshes, wenig Verflechtung.
 7. **Walls**, dann **Screens**: Screens ist komplex (Video, Überblendung, Layouts) und baut auf Walls auf.
 8. **Highlights** und **Speakers**: teilen sich die Teile-Materialien. Hover/Klick hängt an Surround.

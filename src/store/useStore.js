@@ -124,6 +124,16 @@ export const useStore = create((set) => ({
   scentBursts: [],
   releaseScent: () => set((s) => ({ scentBursts: [...s.scentBursts, { time: performance.now() / 1000 }] })),
   takeScentBursts: () => set({ scentBursts: [] }),
+
+  // --- Lautsprecher-Klick -----------------------------------------------------
+  // Aufträge für Schallwellen (gleiches Muster wie beim Duft): Ein Klick auf einen
+  // Lautsprecher legt { origin, target, time } an – Lautsprecher und Raummitte als
+  // Weltkoordinaten [x, y, z], Zeitpunkt in Sekunden (performance.now).
+  // Die Schallwellen holen die Aufträge ab (takeSpeakerPings).
+  speakerPings: [],
+  pingSpeaker: (origin, target) =>
+    set((s) => ({ speakerPings: [...s.speakerPings, { origin, target, time: performance.now() / 1000 }] })),
+  takeSpeakerPings: () => set({ speakerPings: [] }),
 }))
 
 // -----------------------------------------------------------------------------
