@@ -3,12 +3,10 @@
 //
 // Verwendet React Three Fiber (@react-three/fiber): Damit lässt sich Three.js
 // (3D-Bibliothek für den Browser) wie normale React-Komponenten schreiben.
-// drei (@react-three/drei) liefert fertige Helfer wie Billboard.
 // =============================================================================
 
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Billboard } from '@react-three/drei'
 import {
   AdditiveBlending,
   Box3,
@@ -35,6 +33,7 @@ import { HIGHLIGHT_COLOR, HOVER_COLOR, PULSE_COUNT, PULSE_PERIOD } from './confi
 import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
 import { EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, ROTATION_SPEED, VIEWS, BASE_FOV } from './config/views.js'
 import { useModel } from './scene/useModel.js'
+import WalkInOrb from './scene/WalkInOrb.jsx'
 import { fitCamera } from './scene/lib/fitCamera.js'
 import { HUE_SAMPLES, hueColorsFor } from './scene/lib/hueColors.js'
 import { soundDirection } from './scene/lib/listener.js'
@@ -54,9 +53,8 @@ import {
   preloadSound,
 } from './spatialSound.js'
 
-// ---------- Schwebender Button "im Raum stehen" (per sections.js walkIn) ----------
+// ---------- Im Raum stehen (Button: scene/WalkInOrb.jsx) ----------
 // Kamera-Werte für das Im-Raum-Stehen (Augenhöhe, Sichtwinkel, Flugdauer) stehen in config/views.js
-const ORB_COLOR = '#f79a4b' // Orange wie der Titel
 // senkrechte Achse und Ruheposition des Drehtellers
 const UP = new Vector3(0, 1, 0)
 const ORIGIN = new Vector3() // Ruheposition des Drehtellers
@@ -538,19 +536,6 @@ function applyImmersiveCamera(camera, outside, eye, look, k) {
   camera.updateProjectionMatrix()
 }
 
-// Schwebender Button: dauerhaft pulsieren (Größe + Lichtring), beim Hovern etwas
-// größer; weich ein-/ausblenden (sichtbar nur in walkIn-Abschnitten, nicht im Raum)
-function animateOrb(orb, halo, position, visible, hovered, time, delta) {
-  const data = orb.userData
-  data.show = MathUtils.damp(data.show ?? 0, visible ? 1 : 0, 5, delta)
-  data.hover = MathUtils.damp(data.hover ?? 0, hovered ? 1 : 0, 10, delta)
-  const pulse = Math.sin(time * 3) // −1 … 1, ca. 2 s pro Puls
-  orb.position.copy(position)
-  orb.scale.setScalar(data.show * (1 + 0.08 * pulse + 0.15 * data.hover))
-  orb.visible = data.show > 0.01
-  halo.opacity = (0.3 + 0.15 * pulse) * data.show
-}
-
 // Leuchten pro Bild: Aktive Gruppe pulsiert 3x und bleibt dann an, andere blenden aus;
 // das Teil unter der Maus wechselt weich zum kräftigeren Hover-Orange.
 // Während der Surround-Einspielung (weights): Die gerade spielenden Boxen leuchten
@@ -763,7 +748,6 @@ function startSurround(state, parts, camera, onChange) {
 // highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. 'speaker') → diese Teile leuchten
 // transparentWalls = true → Wände werden halbdurchlässig
 // surround         = true → beim Betreten Surround-Einspielung (siehe startSurround)
-// walkIn           = true → schwebender Button in der Raummitte (Klick = im Raum stehen)
 // Aus dem Store (useStore) kommen:
 //   projection     = Name eines Bildes/Videos aus PROJECTIONS (scenes.js) → auf den Leinwänden
 //   videoPlaying   = Video der aktuellen Szene läuft (Bodenplatte vibriert mit dem Bass)
@@ -781,13 +765,11 @@ function MIR() {
   const highlight = section.highlight ?? null
   const transparentWalls = section.transparentWalls ?? false
   const surround = section.surround ?? false
-  const walkIn = section.walkIn ?? false
   // Im Raum stehen (Store): immersive = Kamera steht im Raum,
   // lookAround = mit der Maus umherschauen (false = Blick fest nach vorne, beim Video)
   const immersiveMode = useStore((s) => s.immersiveMode)
   const immersive = immersiveMode !== null
   const lookAround = immersiveMode === 'free'
-  const enterRoomMode = useStore((s) => s.enterRoom)
   const exitRoom = useStore((s) => s.exitRoom)
   const setSurroundStatus = useStore((s) => s.setSurroundStatus)
   // Bild/Video der Leinwände, Video läuft?, Raumgefühl der Abfolge (Store, siehe Selektoren)
@@ -820,9 +802,6 @@ function MIR() {
   // Im Raum: Fortschritt des Kameraflugs k (0 = außen … 1 = innen) und Blickrichtung
   const immersion = useRef({ k: 0, yaw: 0, pitch: 0 })
   const gl = useThree((state) => state.gl) // Renderer – gl.domElement ist das <canvas>
-  const orb = useRef() // schwebender Button
-  const orbHalo = useRef() // Material des Lichtrings um den Button
-  const orbHovered = useRef(false)
   const wavesGroup = useRef() // Schallwellen beim Klick auf einen Lautsprecher
   const waves = useRef([]) // aktive Bögen (siehe spawnWaves / animateWaves)
   const scentGroup = useRef() // Duftwolken
@@ -996,32 +975,9 @@ function MIR() {
     }
   }, [immersive, lookAround, gl, exitRoom, screenPitch])
 
-  // Klick auf den schwebenden Button: Maus "einfangen" (muss direkt im Klick
-  // passieren, sonst erlaubt der Browser es nicht) und Raum-Ansicht starten
-  // (Three.js prüft bei Klicks nicht, ob ein Objekt sichtbar ist – daher fragen
-  // die Handler selbst ab, ob der Button gerade aktiv ist.)
-  const enterRoom = (e) => {
-    if (!walkIn || immersive) return
-    e.stopPropagation()
-    orbHovered.current = false
-    document.body.style.cursor = ''
-    gl.domElement.requestPointerLock?.()?.catch?.(() => {}) // falls nicht erlaubt: ohne Lock weiter
-    enterRoomMode('free')
-  }
-  const onOrbMove = (e) => {
-    if (!walkIn || immersive) return
-    e.stopPropagation() // Objekte dahinter (Wände) bekommen das Ereignis nicht
-    if (!orbHovered.current) {
-      orbHovered.current = true
-      document.body.style.cursor = 'pointer'
-    }
-  }
-  const onOrbOut = () => {
-    orbHovered.current = false
-    document.body.style.cursor = ''
-  }
-
   // useFrame läuft bei jedem Bild (~60x pro Sekunde); delta = Sekunden seit dem letzten Bild.
+  // Priorität −1: läuft VOR den Feature-Komponenten (z.B. WalkInOrb), damit diese
+  // Drehteller und Kamera schon in der Stellung dieses Bildes vorfinden.
   useFrame((state, delta) => {
     const target = VIEWS[view] ?? VIEWS.default
 
@@ -1096,9 +1052,6 @@ function MIR() {
       cam.fittedFor = null
     }
 
-    // Schwebender Button in der Raummitte (nur sichtbar, solange man draußen ist)
-    animateOrb(orb.current, orbHalo.current, eyeWorld, walkIn && !immersive, orbHovered.current, state.clock.elapsedTime, delta)
-
     // Bild/Video auf den Leinwänden erst einblenden, wenn das Hervorheben (3x Pulsieren)
     // vorbei ist – erst die Platte/Beamer, dann die Leinwand
     if (highlight && highlightStart.current === null) highlightStart.current = state.clock.elapsedTime
@@ -1146,7 +1099,7 @@ function MIR() {
       store.takeScentBursts()
     }
     animateScent(scentGroup.current, scentPuffs.current, performance.now() / 1000)
-  })
+  }, -1)
 
   // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
   const clickable = () => !['loading', 'playing'].includes(surroundState.current.status)
@@ -1193,9 +1146,7 @@ function MIR() {
 
   //Ausgabe als 3DObjekt – <primitive> hängt ein fertiges Three.js-Objekt in die Szene.
   //Die äußere group dreht sich, das Modell darin ist auf die Drehachse zentriert.
-  //Der schwebende Button liegt außerhalb; seine Position setzt animateOrb.
-  //Billboard: dreht die Scheibe immer zur Kamera → wirkt aus jedem Winkel rund.
-  //depthWrite false: halbdurchlässig, verdeckt nichts dahinter.
+  //Der schwebende Button (WalkInOrb) liegt außerhalb und liest die Drehung selbst.
   return (
     <>
       <group ref={turntable} onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick}>
@@ -1205,16 +1156,7 @@ function MIR() {
       <group ref={scentGroup} />
       {/* Farbiges Raumlicht: decay 0 = wird mit der Entfernung nicht schwächer */}
       <pointLight ref={roomLightRef} intensity={0} decay={0} visible={false} />
-      <Billboard ref={orb} visible={false} onClick={enterRoom} onPointerMove={onOrbMove} onPointerOut={onOrbOut}>
-        <mesh renderOrder={10}>
-          <circleGeometry args={[0.36, 48]} />
-          <meshBasicMaterial ref={orbHalo} color={ORB_COLOR} transparent opacity={0.3} depthWrite={false} toneMapped={false} />
-        </mesh>
-        <mesh renderOrder={11}>
-          <circleGeometry args={[0.2, 48]} />
-          <meshBasicMaterial color={ORB_COLOR} transparent opacity={0.85} depthWrite={false} toneMapped={false} />
-        </mesh>
-      </Billboard>
+      <WalkInOrb turntable={turntable} />
     </>
   )
 }

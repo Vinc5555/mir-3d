@@ -252,6 +252,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 3. **`useModel`** herauslösen: gemeinsame Datenbasis für alle folgenden Komponenten.
    *Erledigt.* Das aufbereitete Modell wird pro geladener Datei zwischengespeichert (`WeakMap`), damit alle Komponenten dieselbe Kopie bekommen. Zusätzlich liefert der Hook `center`, `roomBox` und `roomCenter`. Hue-Leiste, Klima-Overlay und Platten-Wellen werden vorerst in ModelView erzeugt und per `useLayoutEffect` an- und abgehängt. Sie ziehen mit ihren Komponenten um.
 4. **WalkInOrb**: in sich geschlossen.
+   *Erledigt.* Den Drehteller bekommt der Orb vorerst als Ref von ModelView. Mit Turntable (Punkt 10) wird das neu geregelt. **Reihenfolge pro Bild:** ModelView rechnet Drehteller und Kamera mit `useFrame`-Priorität −1 *vor* allen Feature-Komponenten. Negative Prioritäten ändern nichts am automatischen Zeichnen, nur positive tun das. Gemeinsame Hilfsfunktion `fade()` (weiches Ein-/Ausblenden) in `scene/lib/pulse.js`. Der Orb legt pro Bild keinen neuen Vektor mehr an.
 5. **SoundWaves, ScentCloud** mit `useEffectPool`: unabhängig, nur Store-Listen.
 6. **HueLights**, dann **Climate**: eigene Meshes, wenig Verflechtung.
 7. **Walls**, dann **Screens**: Screens ist komplex (Video, Überblendung, Layouts) und baut auf Walls auf.
