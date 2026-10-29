@@ -10,8 +10,8 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 import ModelView from './ModelView.jsx'
-import { THERMO_COLD, THERMO_HOT } from './scenes.js'
-import { sections } from './sections.js'
+import { THERMO_COLD, THERMO_HOT } from './config/scenes.js'
+import { sections } from './config/sections.js'
 import {
   selectHasVideo,
   selectScenes,

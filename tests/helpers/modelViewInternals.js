@@ -22,7 +22,7 @@ const SOURCE = fileURLToPath(new URL('../../src/ModelView.jsx', import.meta.url)
 // Lokale Module, die ModelView.jsx importiert – werden echt geladen.
 // React/R3F/drei werden nur von den Komponenten gebraucht und bleiben leer.
 const LOCAL_MODULES = {
-  './scenes.js': () => import('../../src/scenes.js'),
+  './config/scenes.js': () => import('../../src/config/scenes.js'),
   './config/assets.js': () => import('../../src/config/assets.js'),
   './spatialSound.js': () => import('../../src/spatialSound.js'),
   './phantomSource.js': () => import('../../src/phantomSource.js'),

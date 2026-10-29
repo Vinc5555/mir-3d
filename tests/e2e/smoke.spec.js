@@ -4,7 +4,7 @@
 // Grafiktreiber leicht unterschiedlich.
 
 import { expect, test } from '@playwright/test'
-import { sections } from '../../src/sections.js'
+import { sections } from '../../src/config/sections.js'
 
 // Zeit pro Abschnitt: Kameraflug (~2 s), Pulsieren, Medien laden.
 // Muss außerdem länger sein als die Sperrzeit der Navigation (900 ms).

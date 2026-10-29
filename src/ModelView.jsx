@@ -29,7 +29,7 @@ import {
   Vector3,
   VideoTexture,
 } from 'three'
-import { sceneEntry } from './scenes.js'
+import { sceneEntry } from './config/scenes.js'
 import { asset } from './config/assets.js'
 import { selectClimate, selectHueLights, selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
 import {

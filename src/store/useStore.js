@@ -15,8 +15,8 @@
 // =============================================================================
 
 import { create } from 'zustand'
-import { sections } from '../sections.js'
-import { CLIMATES, isVideoScene, sceneEntry } from '../scenes.js'
+import { sections } from '../config/sections.js'
+import { CLIMATES, isVideoScene, sceneEntry } from '../config/scenes.js'
 
 // Anfangszustand der Abfolge nach dem Video: noch nichts sichtbar
 const EMPTY_VIEW = { scene: null, climate: null, temperature: null }

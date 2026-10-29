@@ -35,7 +35,7 @@
 // Quelle und Lizenz jeder Datei gehören in public/CREDITS.md.
 // =============================================================================
 
-import { asset } from './config/assets.js'
+import { asset } from './assets.js'
 
 export const PROJECTIONS = {
   // Panoramabilder als WebP (Qualität 80, aus den Originalen in 3D_MIR/scenes erzeugt,

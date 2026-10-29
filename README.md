@@ -64,8 +64,8 @@ MIR_3D/
     ├── App.jsx                Seitenaufbau: Raster, Titel, Infobox, Bedienleiste, Abläufe
     ├── App.css / index.css    Layout (CSS Grid) und Gestaltung
     ├── ModelView.jsx          die komplette 3D-Szene (Modell, Kamera, Effekte, Animationen)
-    ├── sections.js            Inhalte und Einstellungen der Abschnitte
-    ├── scenes.js              Bilder, Videos und Abläufe für die Leinwände
+    ├── config/sections.js     Inhalte und Einstellungen der Abschnitte
+    ├── config/scenes.js       Bilder, Videos und Abläufe für die Leinwände
     ├── spatialSound.js        Audio: räumlicher Klang, Surround, Videoton, Basserkennung
     ├── phantomSource.js       verteilt einen Klang auf mehrere Lautsprecher (Phantomquelle)
     └── useSectionNavigation.js  Abschnittswechsel per Mausrad, Tastatur, Wischen
@@ -73,8 +73,8 @@ MIR_3D/
 
 ## Inhalte ändern
 
-- **Texte, Reihenfolge und Verhalten der Abschnitte:** [`src/sections.js`](src/sections.js). Die Felder sind am Dateianfang erklärt.
-- **Bilder und Videos für die Leinwände:** Datei nach `public/scenes/` bzw. `public/videos/` legen, in [`src/scenes.js`](src/scenes.js) unter `PROJECTIONS` mit `asset('…')` eintragen und den Namen in `sections.js` unter `projections` ergänzen. Panoramen als **WebP**, höchstens ca. 8192 px breit. Sounds als **MP3**.
+- **Texte, Reihenfolge und Verhalten der Abschnitte:** [`src/config/sections.js`](src/config/sections.js). Die Felder sind am Dateianfang erklärt.
+- **Bilder und Videos für die Leinwände:** Datei nach `public/scenes/` bzw. `public/videos/` legen, in [`src/config/scenes.js`](src/config/scenes.js) unter `PROJECTIONS` mit `asset('…')` eintragen und den Namen in `sections.js` unter `projections` ergänzen. Panoramen als **WebP**, höchstens ca. 8192 px breit. Sounds als **MP3**.
 - **Feinwerte** (Geschwindigkeiten, Farben, Stärke der Effekte): als Konstanten am Anfang von [`src/ModelView.jsx`](src/ModelView.jsx).
 
 ## Hosting

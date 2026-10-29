@@ -4,8 +4,8 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { sections } from '../../src/sections.js'
-import { CLIMATES, PROJECTIONS, isVideoScene, sceneEntry } from '../../src/scenes.js'
+import { sections } from '../../src/config/sections.js'
+import { CLIMATES, PROJECTIONS, isVideoScene, sceneEntry } from '../../src/config/scenes.js'
 import { asset } from '../../src/config/assets.js'
 import { loadModelViewInternals } from '../helpers/modelViewInternals.js'
 
