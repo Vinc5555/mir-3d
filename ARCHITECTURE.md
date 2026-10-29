@@ -256,6 +256,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 5. **SoundWaves, ScentCloud** mit `useEffectPool`: unabhängig, nur Store-Listen.
    *Erledigt.* `useEffectPool` ist eine kleine Klasse mit eigener `Group`: `add`, `update(now, animate)` und Aufräumen beim Abbau. Der Lautsprecher-Klick (noch in ModelView) legt über `pingSpeaker` einen Auftrag `speakerPings` an, mit Positionen als `[x, y, z]`, nicht als Three.js-Objekte. Die Bildschirm-Projektion der Bögen nutzt wiederverwendete Vektoren, pro Bild wird nichts mehr neu angelegt.
 6. **HueLights**, dann **Climate**: eigene Meshes, wenig Verflechtung.
+   *Erledigt.* HueLights erkennt den Bildwechsel selbst: Ändert sich `wallMaterial.emissiveMap`, übernimmt es im selben Bild die Farben. ModelView ruft dafür nichts mehr auf. Die Sichtbarkeit des Bildes liest es vorerst noch aus `wallMaterial.userData.show`, das zieht mit Screens um. Climate enthält Overlay und Raumlicht und bekommt den Drehteller als Ref. Mit diesem Punkt ist auch die Lint-Regel `react-hooks/immutability` für `src/scene/**` abgeschaltet (Begründung in `eslint.config.js`).
 7. **Walls**, dann **Screens**: Screens ist komplex (Video, Überblendung, Layouts) und baut auf Walls auf.
 8. **Highlights** und **Speakers**: teilen sich die Teile-Materialien. Hover/Klick hängt an Surround.
 9. **VideoAnalyzer** und **Plate**: brauchen Video und Screens.

@@ -10,8 +10,6 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import {
   AdditiveBlending,
   Box3,
-  BufferAttribute,
-  BufferGeometry,
   Color,
   DoubleSide,
   MathUtils,
@@ -31,16 +29,18 @@ import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
 import { EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, ROTATION_SPEED, VIEWS, BASE_FOV } from './config/views.js'
 import { useModel } from './scene/useModel.js'
 import WalkInOrb from './scene/WalkInOrb.jsx'
+import HueLights from './scene/HueLights.jsx'
+import Climate from './scene/Climate.jsx'
 import ScentCloud from './scene/effects/ScentCloud.jsx'
 import SoundWaves from './scene/effects/SoundWaves.jsx'
 import { fitCamera } from './scene/lib/fitCamera.js'
-import { HUE_SAMPLES, hueColorsFor } from './scene/lib/hueColors.js'
+import { hueColorsFor } from './scene/lib/hueColors.js'
 import { soundDirection } from './scene/lib/listener.js'
 import { measureMotion } from './scene/lib/motion.js'
 import { pulseLevel } from './scene/lib/pulse.js'
 import { directionalSpeakers, surroundWeights } from './scene/lib/surround.js'
 import { cropToAspect, mapCenterVideoUVs } from './scene/lib/wallMapping.js'
-import { selectClimate, selectHueLights, selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
+import { selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
 import {
   audioAllowed,
   bassLevel,
@@ -58,14 +58,8 @@ import {
 const UP = new Vector3(0, 1, 0)
 const ORIGIN = new Vector3() // Ruheposition des Drehtellers
 
-// ---------- Raumlicht (z.B. warm/kalt in der Abfolge nach dem Raketenvideo) ----------
-// Farbiges Licht in der Raummitte unter der Decke; färbt Boden, Decke und Platte.
-const ROOM_LIGHT_INTENSITY = 5 // Helligkeit des farbigen Raumlichts
-const ROOM_LIGHT_HEIGHT = 2.2 // Höhe der Lichtquelle über dem Boden (m)
-// Farb-Overlay im Raum (Wärme/Kälte): halbdurchsichtige Farbschicht auf Wänden, Boden
-// und Decke mit Verlauf von oben nach unten – wie eine Wärmebild-Darstellung
-const CLIMATE_OPACITY = 0.45 // Deckkraft des Overlays (0 = unsichtbar, 1 = deckend)
-const CLIMATE_FADE = 1.2 // wie schnell es ein-/ausblendet (kleiner = langsamer)
+// ---------- Bilder auf den Leinwänden ----------
+// (Raumlicht und Farb-Overlay Wärme/Kälte: scene/Climate.jsx, Hue Lights: scene/HueLights.jsx)
 const IMAGE_FADE_IN = 1.5 // wie schnell Bilder auf den Leinwänden einblenden (kleiner = langsamer)
 
 // ---------- Halbdurchlässige Wände ----------
@@ -87,10 +81,6 @@ const RIPPLE_PERIOD = 1.4 // Sekunden, bis sich eine Welle ganz ausgebreitet hat
 const RIPPLE_GROWTH = 1.7 // Endgröße relativ zur Platte (1.7 = 70 % größer)
 // Ablauf beim Abspielen: so lange sieht man von außen die Platte wackeln,
 // dann fliegt die Kamera in den Raum (Wert in App.jsx: VIDEO_FLY_IN_DELAY)
-
-// ---------- Hue Lights (Lichtleisten über den Leinwänden, per sections.js hueLights) ----------
-// Die Leisten werfen die Farben vom oberen Bildrand an die Decke ("Ambilight").
-const HUE_GLOW_WIDTH = 1 // wie weit der Lichtschein von der Wand in den Raum reicht (m)
 
 // ---------- Hervorheben von Modellteilen (z.B. Lautsprecher) ----------
 // Gruppen, Farben und Pulsieren: config/model.js und config/look.js
@@ -235,73 +225,6 @@ function animateRipples(group, level, time) {
   })
 }
 
-// Farb-Overlay: Kopie der Raumflächen (Wände, Boden, Decke), 2 % nach innen
-// versetzt (sonst flimmern Overlay und Wand), mit einer Farbe pro Eckpunkt.
-// heights: Höhe jedes Eckpunkts 0 (Boden) … 1 (Decke) → Verlauf unten → oben.
-function createClimateOverlay(geometry) {
-  const overlayGeometry = geometry.clone()
-  overlayGeometry.clearGroups() // eine Farbschicht für alle Flächen
-  const { min, max } = geometry.boundingBox
-  const pos = overlayGeometry.attributes.position
-  const heights = new Float32Array(pos.count)
-  for (let k = 0; k < pos.count; k++) heights[k] = (pos.getY(k) - min.y) / (max.y - min.y)
-  overlayGeometry.setAttribute('color', new BufferAttribute(new Float32Array(pos.count * 3), 3))
-
-  const material = new MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    side: DoubleSide,
-    toneMapped: false,
-  })
-  const overlay = new Mesh(overlayGeometry, material)
-  const center = geometry.boundingBox.getCenter(new Vector3())
-  overlay.scale.setScalar(0.98)
-  overlay.position.copy(center).multiplyScalar(0.02) // um die Raummitte herum verkleinern
-  overlay.renderOrder = 5 // nach den Wänden zeichnen → liegt als Schleier darüber
-  overlay.raycast = () => {} // soll keine Klicks abfangen
-  overlay.visible = false
-  overlay.userData = { heights, top: new Color(), bottom: new Color(), level: 0 }
-  return overlay
-}
-
-// Overlay pro Bild: weich ein-/ausblenden und Farben weich zur neuen Stimmung
-// gleiten lassen (rot → blau); jeder Eckpunkt bekommt die Mischung je nach Höhe.
-function animateClimate(overlay, climate, delta) {
-  const data = overlay.userData
-  if (climate) {
-    if (data.level < 0.01) {
-      data.top.copy(climate.top) // aus dem Nichts: gleich die richtige Farbe
-      data.bottom.copy(climate.bottom)
-    } else {
-      const k = 1 - Math.exp(-2 * delta)
-      data.top.lerp(climate.top, k)
-      data.bottom.lerp(climate.bottom, k)
-    }
-  }
-  data.level = MathUtils.damp(data.level, climate ? 1 : 0, CLIMATE_FADE, delta)
-  overlay.material.opacity = data.level * CLIMATE_OPACITY
-  overlay.visible = data.level > 0.005
-  if (!overlay.visible) return
-  const colors = overlay.geometry.attributes.color
-  const mix = new Color()
-  for (let k = 0; k < colors.count; k++) {
-    mix.copy(data.bottom).lerp(data.top, data.heights[k])
-    colors.setXYZ(k, mix.r, mix.g, mix.b)
-  }
-  colors.needsUpdate = true
-}
-
-// Raumlicht: an die Raummitte setzen, Helligkeit weich ein-/ausblenden und die
-// Farbe weich zur Zielfarbe gleiten lassen (z.B. rot → blau)
-function animateRoomLight(light, color, position, delta) {
-  light.position.copy(position)
-  if (color) light.color.lerp(color, 1 - Math.exp(-2 * delta))
-  light.intensity = MathUtils.damp(light.intensity, color ? ROOM_LIGHT_INTENSITY : 0, 2, delta)
-  light.visible = light.intensity > 0.01
-}
-
 // Zusätzlichen Szenen-Sound (scenes.js: sound) starten – mit Beginn der Vibration.
 // token: Wird der Sound gestoppt, bevor er fertig geladen ist, erkennt der
 // verspätete Start daran, dass er nicht mehr gebraucht wird.
@@ -429,8 +352,9 @@ function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights, 
 // Grundfarbe → schwarz, damit nur das Bild zu sehen ist; toneMapped = false für
 // unverfälschte Farben (nur solange das Bild sichtbar ist).
 // Szenenwechsel: Ein neu geladenes Bild wartet (pending), bis das alte ausgeblendet
-// ist; dann werden Bild und Hue-Farben getauscht und das neue blendet ein.
-function animateWalls(wallMaterial, transparent, showImage, hueGlow, delta) {
+// ist; dann wird das Bild getauscht und das neue blendet ein (die Hue Lights
+// übernehmen dessen Farben selbst, siehe scene/HueLights.jsx).
+function animateWalls(wallMaterial, transparent, showImage, delta) {
   const target = transparent ? WALL_OPACITY : 1
   wallMaterial.opacity = MathUtils.damp(wallMaterial.opacity, target, 4, delta)
   wallMaterial.depthWrite = wallMaterial.opacity > 0.99
@@ -439,7 +363,6 @@ function animateWalls(wallMaterial, transparent, showImage, hueGlow, delta) {
   const swapping = data.pending && data.pending !== wallMaterial.emissiveMap
   if (swapping && (data.show < 0.02 || !wallMaterial.emissiveMap)) {
     setProjection(wallMaterial, data.pending)
-    if (!data.pending.isVideoTexture) setHueColors(hueGlow, hueColorsFor(data.pending))
     data.pending = null
   } else if (!swapping) {
     data.pending = null
@@ -454,99 +377,6 @@ function animateWalls(wallMaterial, transparent, showImage, hueGlow, delta) {
     wallMaterial.toneMapped = toneMapped
     wallMaterial.needsUpdate = true // Shader muss neu erstellt werden
   }
-}
-
-// Hue Lights: Leuchtband unter der Decke entlang der Oberkanten der 3 Wände.
-// Pro Wand ein Streifen aus 3 Reihen: an der Wand (voll), knapp davor (kräftig)
-// und HUE_GLOW_WIDTH weiter im Raum (ausgeblendet) → weicher Lichtschein.
-// Farben pro Eckpunkt (Vertex Colors mit Transparenz), benachbarte Farben gehen
-// fließend ineinander über. Additive Mischung: Licht addiert sich wie echtes Licht.
-// Die Wände laufen in derselben Reihenfolge wie das Panorama (siehe mapWallUVs),
-// jeder Eckpunkt merkt sich, welcher Farbpunkt (0 … HUE_SAMPLES) zu ihm gehört.
-function createHueGlow(geometry) {
-  const { min, max } = geometry.boundingBox
-  const side = max.z - min.z
-  const back = max.x - min.x
-  const total = 2 * side + back
-  const y = max.y - 0.01 // knapp unter der Decke (sonst flimmern Decke und Licht)
-  const rows = [
-    { inset: 0, alpha: 1 },
-    { inset: 0.06, alpha: 0.8 },
-    { inset: HUE_GLOW_WIDTH, alpha: 0 },
-  ]
-  // Wände: Start-/Endpunkt an der Oberkante, Richtung in den Raum, Startposition im Panorama
-  const walls = [
-    { from: [max.x, min.z], to: [max.x, max.z], inward: [-1, 0], start: 0 },
-    { from: [max.x, max.z], to: [min.x, max.z], inward: [0, -1], start: side },
-    { from: [min.x, max.z], to: [min.x, min.z], inward: [1, 0], start: side + back },
-  ]
-  const segments = HUE_SAMPLES / walls.length
-
-  const positions = [], alphas = [], sampleIndex = [], indices = []
-  for (const wall of walls) {
-    const first = positions.length / 3
-    const length = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1])
-    for (let s = 0; s <= segments; s++) {
-      const t = s / segments
-      const ex = MathUtils.lerp(wall.from[0], wall.to[0], t)
-      const ez = MathUtils.lerp(wall.from[1], wall.to[1], t)
-      const sample = Math.round(((wall.start + t * length) / total) * HUE_SAMPLES)
-      for (const row of rows) {
-        positions.push(ex + wall.inward[0] * row.inset, y, ez + wall.inward[1] * row.inset)
-        alphas.push(row.alpha)
-        sampleIndex.push(sample)
-      }
-    }
-    // je zwei Dreiecke zwischen benachbarten Reihen/Segmenten
-    for (let s = 0; s < segments; s++) {
-      for (let r = 0; r < rows.length - 1; r++) {
-        const a = first + s * rows.length + r
-        const b = a + rows.length
-        indices.push(a, b, a + 1, b, b + 1, a + 1)
-      }
-    }
-  }
-
-  const glowGeometry = new BufferGeometry()
-  glowGeometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
-  glowGeometry.setAttribute('color', new BufferAttribute(new Float32Array((positions.length / 3) * 4), 4))
-  glowGeometry.setIndex(indices)
-  const material = new MeshBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    opacity: 0, // eingeblendet wird in animateHue
-    blending: AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-    side: DoubleSide,
-  })
-  const glow = new Mesh(glowGeometry, material)
-  glow.userData = { alphas, sampleIndex, hasColors: false }
-  glow.raycast = () => {} // Licht soll keine Klicks abfangen
-  return glow
-}
-
-// Berechnete Farben in das Leuchtband schreiben (Farbe × Transparenz der Reihe)
-function setHueColors(glow, colors) {
-  const attribute = glow.geometry.attributes.color
-  const { alphas, sampleIndex } = glow.userData
-  for (let v = 0; v < alphas.length; v++) {
-    const c = colors[sampleIndex[v]]
-    attribute.setXYZW(v, c.r, c.g, c.b, alphas[v])
-  }
-  attribute.needsUpdate = true
-  glow.userData.hasColors = true
-}
-
-// Hue Lights weich ein-/ausblenden (nur wenn schon Farben berechnet sind).
-// target = Helligkeit im eingeschalteten Zustand. Zusätzlich mit der Sichtbarkeit
-// des Bildes (imageShow) multipliziert → beim Szenenwechsel blendet das Licht mit.
-function animateHue(glow, on, imageShow, delta) {
-  const data = glow.userData
-  const target = on && data.hasColors ? 1 : 0
-  data.level = MathUtils.damp(data.level ?? 0, target, 3, delta)
-  glow.material.opacity = data.level * imageShow
-  glow.visible = glow.material.opacity > 0.005
 }
 
 // Neu geladenes Panoramabild vormerken; getauscht wird in animateWalls, sobald das
@@ -626,23 +456,14 @@ function MIR() {
   const exitRoom = useStore((s) => s.exitRoom)
   const setSurroundStatus = useStore((s) => s.setSurroundStatus)
   const pingSpeaker = useStore((s) => s.pingSpeaker)
-  // Bild/Video der Leinwände, Video läuft?, Raumgefühl der Abfolge (Store, siehe Selektoren)
+  // Bild/Video der Leinwände, Video läuft? (Store, siehe Selektoren)
   const projection = useStore(selectProjection)
   const videoPlaying = useStore(selectVideoPlaying)
-  const climate = useStore(selectClimate)
   // Video zu Ende / Vibration hat begonnen – beides schreibt ModelView in den Store
   const videoEnded = useStore((s) => s.videoEnded)
   const setRumbling = useStore((s) => s.setRumbling)
-  // Farben des Raumgefühls als Three.js-Farben (nur neu erzeugen, wenn es sich ändert)
-  const climateColors = useMemo(
-    () =>
-      climate
-        ? { top: new Color(climate.top), bottom: new Color(climate.bottom), light: new Color(climate.light) }
-        : null,
-    [climate],
-  )
   // Modell samt gemeinsamer Daten (Mitte, Eckpunkte, Raum, Teile, …) – siehe scene/useModel.js
-  const { model, center, offset, points, parts, room, wallMaterial, roomBox, roomCenter, eye, plate, plateRest } = useModel()
+  const { model, offset, points, parts, room, wallMaterial, roomBox, roomCenter, eye, plate, plateRest } = useModel()
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size) // Größe der Zeichenfläche in Pixeln
   const turntable = useRef() // "Drehteller", auf dem das Modell steht
@@ -656,39 +477,28 @@ function MIR() {
   // Im Raum: Fortschritt des Kameraflugs k (0 = außen … 1 = innen) und Blickrichtung
   const immersion = useRef({ k: 0, yaw: 0, pitch: 0 })
   const gl = useThree((state) => state.gl) // Renderer – gl.domElement ist das <canvas>
-  const roomLightRef = useRef() // farbiges Raumlicht
 
   // Zusatzobjekte am Modell, die zu einzelnen Funktionen gehören (werden mit diesen
-  // später eigene Komponenten): Hue Lights, Farb-Overlay für Wärme/Kälte, Wellen um die
-  // Bodenplatte, dazu Blickwinkel beim Einflug und Position des Raumlichts.
-  const { hueGlow, climateOverlay, ripples, screenPitch, lightPoint } = useMemo(() => {
+  // später eigene Komponenten): Wellen um die Bodenplatte und Blickwinkel beim Einflug.
+  const { ripples, screenPitch } = useMemo(() => {
     // Blick beim automatischen Einflug (Video): frontal, aber so weit nach unten
     // geneigt, dass die Oberkante der Rückwand (Leinwand) genau am oberen Bildrand liegt.
     // Winkel zur Oberkante (über Augenhöhe) minus halber Sichtwinkel = Neigung.
     const toTop = Math.atan2(roomBox.max.y - (roomBox.min.y + EYE_HEIGHT), roomBox.max.z - roomCenter.z)
     return {
-      // Hue Lights und Farb-Overlay als Kinder des Raums: bewegen/drehen sich automatisch mit
-      hueGlow: createHueGlow(room.geometry),
-      climateOverlay: createClimateOverlay(room.geometry),
       // Wellen um die Bodenplatte
       ripples: plate ? createRipples(plate) : null,
       screenPitch: toTop - MathUtils.degToRad(IMMERSIVE_FOV / 2),
-      // Position des Raumlichts: Raummitte, ROOM_LIGHT_HEIGHT über dem Boden
-      lightPoint: new Vector3(roomCenter.x, roomBox.min.y + ROOM_LIGHT_HEIGHT, roomCenter.z).sub(center),
     }
-  }, [room, plate, roomBox, roomCenter, center])
+  }, [plate, roomBox, roomCenter])
 
   // Zusatzobjekte anhängen und beim Abbau wieder entfernen. Das Modell selbst wird
   // zwischengespeichert (useModel) – ohne Entfernen hinge es nach einem Neuaufbau
   // (z.B. Hot Reload) doppelt daran.
   useLayoutEffect(() => {
-    room.add(hueGlow, climateOverlay)
     if (ripples) plate.parent.add(ripples) // neben (nicht an) die Platte: Wellen zittern nicht mit
-    return () => {
-      room.remove(hueGlow, climateOverlay)
-      ripples?.removeFromParent()
-    }
-  }, [room, plate, hueGlow, climateOverlay, ripples])
+    return () => ripples?.removeFromParent()
+  }, [plate, ripples])
 
   // Abschnitt gewechselt → Puls neu starten (Startzeit setzt useFrame) und Hover zurücksetzen
   useEffect(() => {
@@ -906,14 +716,7 @@ function MIR() {
     const sinceHighlight = highlight ? state.clock.elapsedTime - highlightStart.current : Infinity
     const highlightDone = sinceHighlight >= (PULSE_COUNT - 0.5) * PULSE_PERIOD
     const showProjection = Boolean(projection) && highlightDone
-    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, hueGlow, delta)
-
-    // Farbiges Raumlicht (warm/kalt) – Position dreht mit dem Modell mit
-    animateRoomLight(roomLightRef.current, climateColors?.light ?? null, lightPoint.clone().applyAxisAngle(UP, t.rotation.y), delta)
-    // Farb-Overlay (Wärme/Kälte) auf Wänden, Boden und Decke
-    animateClimate(climateOverlay, climateColors, delta)
-    const store = useStore.getState()
-    animateHue(hueGlow, selectHueLights(store) && Boolean(projection), wallMaterial?.userData.show ?? 0, delta)
+    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, delta)
 
     // Surround: starten, sobald die Kamera in Position ist; während des Abspielens
     // aus dem Fortschritt berechnen, welche Boxen gerade spielen (gleiche Rechnung
@@ -991,8 +794,8 @@ function MIR() {
       </group>
       <SoundWaves />
       <ScentCloud turntable={turntable} />
-      {/* Farbiges Raumlicht: decay 0 = wird mit der Entfernung nicht schwächer */}
-      <pointLight ref={roomLightRef} intensity={0} decay={0} visible={false} />
+      <HueLights />
+      <Climate turntable={turntable} />
       <WalkInOrb turntable={turntable} />
     </>
   )
