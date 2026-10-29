@@ -63,7 +63,13 @@ MIR_3D/
     ├── main.jsx               startet die React-App
     ├── App.jsx                Seitenaufbau: Raster, Titel, Infobox, Bedienleiste, Abläufe
     ├── App.css / index.css    Layout (CSS Grid) und Gestaltung
-    ├── ModelView.jsx          die komplette 3D-Szene (Modell, Kamera, Effekte, Animationen)
+    ├── ModelView.jsx          3D-Szene (wird gerade in Komponenten unter scene/ aufgeteilt)
+    ├── scene/lib/             Rechenfunktionen der 3D-Szene (Kamera, Wände/UV, Surround, …)
+    ├── store/useStore.js      zentraler Zustand (Abschnitt, Video, Abfolge, Hue, …)
+    ├── config/views.js        Kamera-Ansichten der Abschnitte, Sichtwinkel, Im-Raum-Werte
+    ├── config/model.js        Modelldatei, Objektnamen und Teilgruppen des 3D-Modells
+    ├── config/look.js         gemeinsame Farben und Pulsieren der Hervorhebung
+    ├── config/sounds.js       Sounds der 3D-Szene (Beep, Surround)
     ├── config/sections.js     Inhalte und Einstellungen der Abschnitte
     ├── config/scenes.js       Bilder, Videos und Abläufe für die Leinwände
     ├── spatialSound.js        Audio: räumlicher Klang, Surround, Videoton, Basserkennung
@@ -75,7 +81,7 @@ MIR_3D/
 
 - **Texte, Reihenfolge und Verhalten der Abschnitte:** [`src/config/sections.js`](src/config/sections.js). Die Felder sind am Dateianfang erklärt.
 - **Bilder und Videos für die Leinwände:** Datei nach `public/scenes/` bzw. `public/videos/` legen, in [`src/config/scenes.js`](src/config/scenes.js) unter `PROJECTIONS` mit `asset('…')` eintragen und den Namen in `sections.js` unter `projections` ergänzen. Panoramen als **WebP**, höchstens ca. 8192 px breit. Sounds als **MP3**.
-- **Feinwerte** (Geschwindigkeiten, Farben, Stärke der Effekte): als Konstanten am Anfang von [`src/ModelView.jsx`](src/ModelView.jsx).
+- **Feinwerte** (Geschwindigkeiten, Farben, Stärke der Effekte): gemeinsame Werte in [`src/config/`](src/config/), alles Übrige als Konstanten am Anfang von [`src/ModelView.jsx`](src/ModelView.jsx) bzw. der jeweiligen Datei unter `src/scene/`.
 
 ## Hosting
 

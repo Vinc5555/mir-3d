@@ -30,7 +30,17 @@ import {
   VideoTexture,
 } from 'three'
 import { sceneEntry } from './config/scenes.js'
-import { asset } from './config/assets.js'
+import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH, WALL_MATERIAL } from './config/model.js'
+import { HIGHLIGHT_COLOR, HOVER_COLOR, PULSE_COUNT, PULSE_PERIOD } from './config/look.js'
+import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
+import { EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, ROTATION_SPEED, VIEWS, BASE_FOV } from './config/views.js'
+import { fitCamera } from './scene/lib/fitCamera.js'
+import { HUE_SAMPLES, hueColorsFor } from './scene/lib/hueColors.js'
+import { soundDirection } from './scene/lib/listener.js'
+import { measureMotion } from './scene/lib/motion.js'
+import { pulseLevel } from './scene/lib/pulse.js'
+import { directionalSpeakers, surroundWeights } from './scene/lib/surround.js'
+import { cropToAspect, mapCenterVideoUVs, splitWalls } from './scene/lib/wallMapping.js'
 import { selectClimate, selectHueLights, selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
 import {
   audioAllowed,
@@ -42,48 +52,13 @@ import {
   playSpatialSound,
   preloadSound,
 } from './spatialSound.js'
-import { directionFromAngles, speakerWeights } from './phantomSource.js'
 
-// Pfad zur Modell-Datei (public/assets/3D_MIR.glb). asset() setzt den Basis-Pfad
-// der Website davor (siehe src/config/assets.js und vite.config.js).
-const MODEL_PATH = asset('assets/3D_MIR.glb')
-// Sounds (liegen in public/sound/)
-const SPEAKER_SOUND = asset('sound/ElevenLabs_Alert_beep_notification.mp3') // Klick auf eine Box
-const SURROUND_SOUND = asset('sound/mir_soundsystem.wav') // Rundum-Einspielung beim Betreten
-
-// ---------- Kamera-Ansichten (per sections.js, Feld view) ----------
-// elevation = Höhenwinkel der Kamera über der Waagerechten
-// turn      = Drehung des Modells, damit die gewünschte Seite zur Kamera zeigt.
-//             Die Kamera schaut immer aus Richtung (1, ·, 1) – für den Blick durch
-//             die offene Raumseite (z = −2) wird das Modell daher um −135° gedreht.
-// Die Entfernung berechnet fitCamera automatisch.
-const VIEWS = {
-  default: { elevation: Math.asin(1 / Math.sqrt(3)), turn: 0 }, // schräg von oben (ca. 35°)
-  front: { elevation: MathUtils.degToRad(10), turn: (-3 * Math.PI) / 4 }, // frontal in den Raum
-  // frontal, leicht von unten: Kamera unter Deckenhöhe, damit man die Beamer
-  // sieht (sie hängen knapp unter der Decke und wären von oben verdeckt)
-  frontLow: { elevation: MathUtils.degToRad(-5), turn: (-3 * Math.PI) / 4 },
-  // frontal, etwas höher: Blick auf die Bodenplatte. Nicht viel steiler möglich –
-  // sonst verdeckt die Decke den hinteren Teil des Bodens (Blick durch die offene Seite)
-  frontHigh: { elevation: MathUtils.degToRad(25), turn: (-3 * Math.PI) / 4 },
-  scentview: { elevation: MathUtils.degToRad(5), turn: (-3 * Math.PI) / 4, zoom: 1.3 },
-
-}
-// Drehgeschwindigkeit in Radiant pro Sekunde (0.25 ≈ eine Umdrehung in 25 s)
-const ROTATION_SPEED = 0.25
-const BASE_FOV = 50 // Sichtwinkel der Kamera von außen (Grad)
-
-// ---------- Im Raum stehen (Klick auf den schwebenden Button, per sections.js walkIn) ----------
-const EYE_HEIGHT = 1.6 // Augenhöhe im Raum in Metern über dem Boden (auch Höhe des Buttons)
-const IMMERSIVE_FOV = 75 // weiterer Sichtwinkel im Raum (Grad)
-const FLY_DURATION = 3.5 // Dauer des Ein-/Ausflugs in Sekunden
-const LOOK_SPEED = 0.0025 // Drehung des Blicks pro Pixel Mausbewegung (Radiant)
-const MAX_PITCH = MathUtils.degToRad(80) // so weit kann man nach oben/unten schauen
+// ---------- Schwebender Button "im Raum stehen" (per sections.js walkIn) ----------
+// Kamera-Werte für das Im-Raum-Stehen (Augenhöhe, Sichtwinkel, Flugdauer) stehen in config/views.js
 const ORB_COLOR = '#f79a4b' // Orange wie der Titel
+// senkrechte Achse und Ruheposition des Drehtellers
 const UP = new Vector3(0, 1, 0)
 const ORIGIN = new Vector3() // Ruheposition des Drehtellers
-// Anteil der Fläche, die das Modell maximal ausfüllt (0.96 = 2 % Rand je Seite)
-const SCREEN_FILL = 0.96
 
 // ---------- Raumlicht (z.B. warm/kalt in der Abfolge nach dem Raketenvideo) ----------
 // Farbiges Licht in der Raummitte unter der Decke; färbt Boden, Decke und Platte.
@@ -96,15 +71,7 @@ const CLIMATE_FADE = 1.2 // wie schnell es ein-/ausblendet (kleiner = langsamer)
 const IMAGE_FADE_IN = 1.5 // wie schnell Bilder auf den Leinwänden einblenden (kleiner = langsamer)
 
 // ---------- Halbdurchlässige Wände ----------
-const ROOM_MESH = 'MIR' // Name des Raum-Objekts (Wände, Boden, Decke) in der .glb-Datei
 const WALL_OPACITY = 0.25 // Deckkraft der Wände, wenn sie durchlässig sind (0 = unsichtbar)
-const WALL_MATERIAL = 1 // Index des Wand-Materials innerhalb des Raum-Objekts
-
-// ---------- Szenen auf den Leinwänden (per sections.js, Feld projections) ----------
-// Welche Bilder/Videos es gibt, steht in scenes.js (PROJECTIONS).
-// Ist das Bild höher als die Leinwand, wird oben/unten abgeschnitten. Welcher Teil
-// bleibt? 0 = unterer Bildrand, 0.5 = Mitte, 1 = oberer Bildrand
-const PROJECTION_ALIGN = 0.5
 
 // ---------- Video mit vibrierender Bodenplatte (taktile Wahrnehmung) ----------
 // Automatische Basserkennung: Die Tonspur wird live ausgewertet (tiefe Frequenzen
@@ -120,263 +87,18 @@ const SHAKE_FADE_OUT = 3.5 // wie schnell die Vibration nach dem Video ausklingt
 const RIPPLE_COUNT = 3 // gleichzeitig sichtbare Wellen
 const RIPPLE_PERIOD = 1.4 // Sekunden, bis sich eine Welle ganz ausgebreitet hat
 const RIPPLE_GROWTH = 1.7 // Endgröße relativ zur Platte (1.7 = 70 % größer)
-// Ruckeln im Bild: Das Video wird pro Bild verkleinert mit dem vorherigen verglichen.
-// Verschiebt sich das Bild ruckartig um MOTION_FULL Pixel (bei 192 px Breite),
-// wackelt die Platte voll. Ruhige Kameraschwenks werden herausgerechnet.
-const MOTION_FULL = 2.5
-const PROBE_WIDTH = 192 // Auflösung der Bewegungsmessung (Höhe passend zum Video)
-const PROBE_MAX_SHIFT = 8 // größte gesuchte Verschiebung in Pixeln
 // Ablauf beim Abspielen: so lange sieht man von außen die Platte wackeln,
 // dann fliegt die Kamera in den Raum (Wert in App.jsx: VIDEO_FLY_IN_DELAY)
 
 // ---------- Hue Lights (Lichtleisten über den Leinwänden, per sections.js hueLights) ----------
 // Die Leisten werfen die Farben vom oberen Bildrand an die Decke ("Ambilight").
-const HUE_SAMPLES = 24 // Farbpunkte entlang aller 3 Wände (8 pro Wand)
-const HUE_BAND = 0.15 // oberster Anteil des sichtbaren Bildes, aus dem die Farben stammen
 const HUE_GLOW_WIDTH = 1 // wie weit der Lichtschein von der Wand in den Raum reicht (m)
-const HUE_SATURATION = 1.3 // Farben etwas satter als im Bild – wirkt wie LED-Licht
 
 // ---------- Hervorheben von Modellteilen (z.B. Lautsprecher) ----------
-// Gruppen von Modellteilen, die per sections.js (Feld highlight) markiert
-// werden können. Erkannt werden sie am Objektnamen aus der .glb-Datei.
-const HIGHLIGHT_GROUPS = {
-  speaker: /^(speaker|subwoofer)/i, // speaker1 … speaker9, speaker1.001 …, Subwoofer
-  beamer: /^beamer/i, // Beamer_links / _mitte / _rechts
-  floor: /^bodenplatte/i, // Bodenplatte (taktile Wahrnehmung)
-}
-const HIGHLIGHT_COLOR = new Color('#f79a4b') // gleiches Orange wie der Titel (--orange)
-const HOVER_COLOR = new Color('#ff6a00') // kräftigeres Orange beim Hovern
-const PULSE_PERIOD = 0.8 // Dauer eines Pulses in Sekunden
-const PULSE_COUNT = 3 // Anzahl Pulse beim Betreten des Abschnitts
+// Gruppen, Farben und Pulsieren: config/model.js und config/look.js
 const BLACK = new Color('black')
-
-// ---------- Surround-Einspielung (Sound wandert im Kreis) ----------
-// Start links (−90°), dann über vorne nach rechts, hinten herum zurück nach links.
-// Azimut: 0 = vorne, positiv = im Uhrzeigersinn (rechts).
-const SURROUND_START = -Math.PI / 2
-const SURROUND_ROUNDS = 2 // Anzahl Umrundungen während der Sounddatei (11 s)
-const SURROUND_ELEVATION = 0 // Ohrhöhe – hier hängt der untere Lautsprecherring
+// Surround-Einspielung (Ablauf: scene/lib/surround.js)
 const FOCUS_DIM = 0.25 // Leuchtstärke gerade nicht spielender Lautsprecher (spielende = 1)
-
-// -----------------------------------------------------------------------------
-// Kamera-Entfernung so berechnen, dass das Modell vollständig UND möglichst
-// groß ins Bild passt – und zwar in JEDER Drehstellung.
-//
-// Umsetzung: Jeder Eckpunkt des Modells beschreibt beim Drehen um die
-// senkrechte Achse einen Kreis (Radius r, Höhe y). Für jeden Punkt wird
-// berechnet, wie weit die Kamera mindestens weg sein muss, damit der ganze
-// Kreis im Sichtfeld (oben/unten/links/rechts) liegt. Das Maximum über alle
-// Punkte ist die gesuchte Entfernung – exakt, ohne Schätzung.
-// elevation = Höhenwinkel der Kamera.
-// -----------------------------------------------------------------------------
-function fitCamera(camera, aspect, points, elevation, zoom = 1) {
-  camera.fov = BASE_FOV // falls der Raum-Modus den Sichtwinkel verändert hatte
-  // Blickrichtung aus dem Höhenwinkel (waagerecht immer aus Richtung (1, ·, 1))
-  const dir = new Vector3(Math.cos(elevation) * Math.SQRT1_2, Math.sin(elevation), Math.cos(elevation) * Math.SQRT1_2)
-  // Bildschirm-Achsen der Kamera: rechts (waagerecht) und oben
-  const right = new Vector3().crossVectors(camera.up, dir).normalize()
-  const up = new Vector3().crossVectors(dir, right).normalize()
-  // halbe Sichtweite pro Entfernungseinheit (vertikal aus fov, horizontal über Seitenverhältnis)
-  const tanV = Math.tan(MathUtils.degToRad(camera.fov / 2)) * SCREEN_FILL
-  const tanH = tanV * aspect
-
-  // Für die 4 Bildränder (rechts/links/oben/unten) je einen Hilfsvektor k:
-  // Ein Punkt braucht die Entfernung  r * |k_waagerecht| + y * k_y
-  // (|k_waagerecht| = größtmöglicher Wert über alle Drehwinkel).
-  const edges = []
-  for (const [axis, tan] of [[right, tanH], [up, tanV]]) {
-    for (const sign of [1, -1]) {
-      const k = dir.clone().addScaledVector(axis, sign / tan)
-      edges.push({ horizontal: Math.hypot(k.x, k.z), vertical: k.y })
-    }
-  }
-
-  let distance = 0
-  for (const { r, y } of points) {
-    for (const k of edges) {
-      distance = Math.max(distance, r * k.horizontal + y * k.vertical)
-    }
-  }
-
-  camera.position.copy(dir).multiplyScalar(distance / zoom)
-  camera.lookAt(0, 0, 0)
-  camera.near = distance / 100
-  camera.far = distance * 10
-  camera.updateProjectionMatrix()
-}
-
-// Sound-Richtung relativ zur Kameraansicht: Der Hörer steht in der Raummitte und
-// schaut (waagerecht) in dieselbe Richtung wie die Kamera. Links im Bild = links
-// im Ohr, Boxen auf der abgewandten Raumseite = vorne, auf der nahen Seite = hinten.
-function listenerFrame(camera) {
-  const forward = new Vector3(-camera.position.x, 0, -camera.position.z).normalize()
-  const right = new Vector3(-forward.z, 0, forward.x)
-  return { forward, right }
-}
-function soundDirection(mesh, camera) {
-  const p = new Box3().setFromObject(mesh).getCenter(new Vector3()) // Box-Mitte (Raummitte = 0,0,0)
-  const { forward, right } = listenerFrame(camera)
-  return { x: p.dot(right), y: p.y, z: -p.dot(forward) }
-}
-
-// Lautsprecher für die Surround-Einspielung: alle Boxen außer dem Subwoofer
-// (tiefe Töne lassen sich kaum orten), mit Position relativ zum Hörer.
-function directionalSpeakers(parts, camera) {
-  const list = []
-  for (const [mesh, part] of parts) {
-    if (part.group !== 'speaker' || /subwoofer/i.test(mesh.name)) continue
-    list.push({ key: mesh, ...soundDirection(mesh, camera) })
-  }
-  return list
-}
-
-// Surround: Welche Lautsprecher spielen bei Fortschritt progress (0 … 1) wie laut?
-// Die Quelle wandert als Phantomquelle (siehe phantomSource.js) SURROUND_ROUNDS-mal im Kreis.
-// Rückgabe: Map Mesh → Anteil. Wird für Ton UND Leuchten genutzt → beides synchron.
-function surroundWeights(speakers, progress) {
-  const dirs = speakers.map(({ key, x, y, z }) => {
-    const length = Math.hypot(x, y, z)
-    return { key, dir: { x: x / length, y: y / length, z: z / length } }
-  })
-  const azimuth = SURROUND_START + progress * 2 * Math.PI * SURROUND_ROUNDS
-  return speakerWeights(directionFromAngles(azimuth, SURROUND_ELEVATION), dirs)
-}
-
-// Raum-Objekt in zwei Material-Bereiche teilen: Boden/Decke (0) und Wände (1),
-// damit nur die Wände durchlässig werden können. Erkannt werden Wände an ihrer
-// Ausrichtung: Die Flächennormale zeigt waagerecht (y-Anteil ≈ 0).
-// Three.js braucht pro Material einen zusammenhängenden Bereich ("group") –
-// daher werden die Dreiecke umsortiert: erst Boden/Decke, dann Wände.
-function splitWalls(mesh) {
-  const geometry = mesh.geometry.clone() // Kopie, das Original bleibt unverändert
-  const pos = geometry.attributes.position
-  const index = geometry.index.array
-  const a = new Vector3(), b = new Vector3(), c = new Vector3()
-  const solid = [], walls = []
-  for (let i = 0; i < index.length; i += 3) {
-    a.fromBufferAttribute(pos, index[i])
-    b.fromBufferAttribute(pos, index[i + 1])
-    c.fromBufferAttribute(pos, index[i + 2])
-    const normal = b.sub(a).cross(c.sub(a)).normalize()
-    ;(Math.abs(normal.y) < 0.5 ? walls : solid).push(index[i], index[i + 1], index[i + 2])
-  }
-  geometry.setIndex([...solid, ...walls])
-  geometry.clearGroups()
-  geometry.addGroup(0, solid.length, 0)
-  geometry.addGroup(solid.length, walls.length, WALL_MATERIAL)
-
-  const wallMaterial = mesh.material.clone()
-  wallMaterial.transparent = true
-  wallMaterial.userData.baseColor = wallMaterial.color.clone() // Wandfarbe ohne Bild
-  // Seitenverhältnisse: aspect = 3 Wände zusammen, wallAspect = eine Wand
-  Object.assign(wallMaterial.userData, mapWallUVs(geometry))
-  wallMaterial.userData.geometry = geometry // für Video-Layouts, die eigene UVs brauchen
-  wallMaterial.userData.show = 0 // Sichtbarkeit des Bildes 0…1
-  mesh.geometry = geometry
-  mesh.material = [mesh.material, wallMaterial]
-  return wallMaterial
-}
-
-// Bildkoordinaten (UV) der Wände so setzen, als wären die drei Wände zu einem
-// langen Streifen aufgeklappt – wie man sie von innen sieht (Blick zur Rückwand):
-//
-//   | linke Wand (x max) | Rückwand (z max) | rechte Wand (x min) |
-//   u = 0 ──────────────────────────────────────────────────── u = 1
-//
-// u = Position entlang des Streifens, v = Höhe (0 = Boden, 1 = Decke).
-// An den Ecken stoßen die Bildteile genau aneinander → durchgehendes Panorama.
-// Jede Wand hat eigene Eckpunkte, daher bekommt jede Wand ihren eigenen Ausschnitt.
-//
-// Zweiter UV-Satz "uv1": läuft auf JEDER Wand einzeln von 0 bis 1 – damit kann
-// ein Video auf allen drei Wänden gleichzeitig vollständig gezeigt werden
-// (Textur mit channel = 1 nutzt uv1 statt uv).
-// Rückgabe: { aspect: Seitenverhältnis des Streifens, wallAspect: einer Wand }
-function mapWallUVs(geometry) {
-  geometry.computeBoundingBox()
-  const { min, max } = geometry.boundingBox
-  const side = max.z - min.z // Länge einer Seitenwand
-  const back = max.x - min.x // Länge der Rückwand
-  const height = max.y - min.y
-  const total = 2 * side + back
-  const pos = geometry.attributes.position
-  const index = geometry.index.array
-  const uv = new Float32Array(pos.count * 2)
-  const uv1 = new Float32Array(pos.count * 2)
-  const wallOf = new Int8Array(pos.count).fill(-1) // je Eckpunkt: 0 links, 1 Rückwand, 2 rechts
-  const eps = 0.01
-
-  for (let i = 0; i < index.length; i += 3) {
-    const corners = [index[i], index[i + 1], index[i + 2]]
-    // Zu welcher Wand gehört das Dreieck? Alle Ecken liegen auf derselben Wandebene.
-    const on = (axis, value) => corners.every((k) => Math.abs(pos[`get${axis}`](k) - value) < eps)
-    const wall = on('X', max.x) ? 'left' : on('Z', max.z) ? 'back' : on('X', min.x) ? 'right' : null
-    if (!wall) continue // Boden/Decke
-
-    for (const k of corners) {
-      const x = pos.getX(k), z = pos.getZ(k)
-      const along =
-        wall === 'left' ? z - min.z // von der offenen Seite nach hinten
-        : wall === 'back' ? side + (max.x - x) // von links nach rechts
-        : side + back + (max.z - z) // von hinten zur offenen Seite
-      const v = (pos.getY(k) - min.y) / height
-      const wallLength = wall === 'back' ? back : side
-      const wallStart = wall === 'left' ? 0 : wall === 'back' ? side : side + back
-      uv[2 * k] = along / total
-      uv[2 * k + 1] = v
-      uv1[2 * k] = (along - wallStart) / wallLength
-      uv1[2 * k + 1] = v
-      wallOf[k] = wall === 'left' ? 0 : wall === 'back' ? 1 : 2
-    }
-  }
-  geometry.setAttribute('uv', new BufferAttribute(uv, 2))
-  geometry.setAttribute('uv1', new BufferAttribute(uv1, 2))
-  geometry.setAttribute('uv2', new BufferAttribute(new Float32Array(pos.count * 2), 2)) // für Video-Layout 'center'
-  geometry.userData.wallOf = wallOf
-  return { aspect: total / height, wallAspect: side / height }
-}
-
-// Ausschnitt so wählen, dass die Textur eine Fläche mit Seitenverhältnis target
-// ohne Verzerrung füllt: Ist sie "höher", wird oben/unten abgeschnitten
-// (PROJECTION_ALIGN), sonst links/rechts (mittig).
-function cropToAspect(texture, sourceAspect, target) {
-  if (sourceAspect < target) {
-    const part = sourceAspect / target // sichtbarer Anteil der Höhe
-    texture.repeat.set(1, part)
-    texture.offset.set(0, (1 - part) * PROJECTION_ALIGN)
-  } else {
-    const part = target / sourceAspect // sichtbarer Anteil der Breite
-    texture.repeat.set(part, 1)
-    texture.offset.set((1 - part) / 2, 0)
-  }
-}
-
-// Layout 'center': Video auf der Rückwand, Seitenwände zeigen den Randstreifen.
-// Eigener UV-Satz "uv2" (Textur mit channel = 2):
-//   Rückwand    – das Video, links/rechts so weit beschnitten, dass es ohne
-//                 Verzerrung passt (margin = abgeschnittener Anteil je Seite)
-//   Seitenwände – genau dieser abgeschnittene Rand (mind. MIN_EDGE breit), in die
-//                 Breite gezogen. An der Ecke schließt er nahtlos an die Rückwand an.
-const MIN_EDGE = 0.04 // Mindestbreite des Randstreifens (Anteil der Videobreite)
-function mapCenterVideoUVs(geometry, videoAspect, wallAspect) {
-  const { wallOf } = geometry.userData // je Eckpunkt: 0 = links, 1 = Rückwand, 2 = rechts
-  const uv1 = geometry.attributes.uv1 // läuft auf jeder Wand von 0 bis 1
-  const margin = Math.max(0, (1 - wallAspect / videoAspect) / 2)
-  const edge = Math.max(margin, MIN_EDGE)
-  // Ist das Video "höher" als die Wand, oben/unten gleichmäßig beschneiden
-  const vPart = Math.min(1, videoAspect / wallAspect)
-  const uv2 = new Float32Array(uv1.count * 2)
-  for (let k = 0; k < uv1.count; k++) {
-    const local = uv1.getX(k)
-    const u =
-      wallOf[k] === 0 ? margin - edge + local * edge // links: Rand bis zur Ecke
-      : wallOf[k] === 1 ? margin + local * (1 - 2 * margin) // Rückwand: das Video
-      : wallOf[k] === 2 ? 1 - margin + local * edge // rechts: von der Ecke weg
-      : 0
-    uv2[2 * k] = MathUtils.clamp(u, 0, 1)
-    uv2[2 * k + 1] = (1 - vPart) / 2 + uv1.getY(k) * vPart
-  }
-  geometry.setAttribute('uv2', new BufferAttribute(uv2, 2))
-}
 
 // Video als Textur vorbereiten: <video>-Element erzeugen, ggf. an den Startzeitpunkt
 // springen und warten, bis das erste Bild da ist (wird dann auf den Wänden gezeigt).
@@ -513,66 +235,6 @@ function animateRipples(group, level, time) {
     ring.scale.setScalar(group.userData.baseScale * (1 + phase * (RIPPLE_GROWTH - 1)))
     ring.material.opacity = level * (1 - phase) * 0.9
   })
-}
-
-// Ruckeln im Videobild messen (0 … 1). Pro neuem Videobild:
-//   1. Bild stark verkleinert in Graustufen auslesen
-//   2. Helligkeit je Zeile und je Spalte aufsummieren ("Profile")
-//   3. Profil mit dem des vorigen Bildes vergleichen: Bei welcher Verschiebung
-//      passen sie am besten zusammen? → Verschiebung in x und y
-//   4. Gleichmäßige Bewegung (Kameraschwenk) herausrechnen – nur das Zittern zählt
-function measureMotion(probe, video) {
-  if (video.currentTime === probe.lastTime) return probe.value // kein neues Bild
-  probe.lastTime = video.currentTime
-  const width = PROBE_WIDTH
-  const height = Math.round((PROBE_WIDTH * video.videoHeight) / video.videoWidth)
-  if (!probe.context) {
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-    probe.context = canvas.getContext('2d', { willReadFrequently: true })
-  }
-  probe.context.drawImage(video, 0, 0, width, height)
-  const data = probe.context.getImageData(0, 0, width, height).data
-  const rows = new Float32Array(height)
-  const cols = new Float32Array(width)
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const k = (y * width + x) * 4
-      const light = data[k] + data[k + 1] + data[k + 2]
-      rows[y] += light / width
-      cols[x] += light / height
-    }
-  }
-  if (probe.rows) {
-    const dx = bestShift(probe.cols, cols)
-    const dy = bestShift(probe.rows, rows)
-    probe.panX = MathUtils.lerp(probe.panX ?? 0, dx, 0.15) // gleitender Durchschnitt = Schwenk
-    probe.panY = MathUtils.lerp(probe.panY ?? 0, dy, 0.15)
-    const jitter = Math.hypot(dx - probe.panX, dy - probe.panY)
-    probe.value = MathUtils.clamp(jitter / MOTION_FULL, 0, 1)
-  }
-  probe.rows = rows
-  probe.cols = cols
-  return probe.value ?? 0
-}
-
-// Verschiebung (in Pixeln, mit Nachkommastellen), bei der Profil b am besten auf a passt
-function bestShift(a, b) {
-  const errors = []
-  for (let s = -PROBE_MAX_SHIFT; s <= PROBE_MAX_SHIFT; s++) {
-    let sum = 0, count = 0
-    for (let i = PROBE_MAX_SHIFT; i < a.length - PROBE_MAX_SHIFT; i++) {
-      sum += Math.abs(a[i] - b[i + s])
-      count++
-    }
-    errors.push(sum / count)
-  }
-  const best = errors.indexOf(Math.min(...errors))
-  // Feiner als ganze Pixel: Parabel durch den besten Wert und seine Nachbarn legen
-  const [l, m, r] = [errors[best - 1], errors[best], errors[best + 1]]
-  const fine = l !== undefined && r !== undefined && l + r - 2 * m > 0 ? (l - r) / (2 * (l + r - 2 * m)) : 0
-  return best - PROBE_MAX_SHIFT + fine
 }
 
 // ---------- Schallwellen beim Klick auf einen Lautsprecher ----------
@@ -888,14 +550,6 @@ function animateOrb(orb, halo, position, visible, hovered, time, delta) {
   halo.opacity = (0.3 + 0.15 * pulse) * data.show
 }
 
-// Helligkeit der Markierung (0 = aus, 1 = voll) für die Zeit t seit Betreten
-// des Abschnitts: Kosinus-Welle 0→1→0 …, nach dem letzten Hochpulsen bleibt sie bei 1.
-function pulseLevel(t) {
-  const end = (PULSE_COUNT - 0.5) * PULSE_PERIOD // Zeitpunkt des letzten Maximums
-  if (t >= end) return 1
-  return 0.5 - 0.5 * Math.cos((2 * Math.PI * t) / PULSE_PERIOD)
-}
-
 // Leuchten pro Bild: Aktive Gruppe pulsiert 3x und bleibt dann an, andere blenden aus;
 // das Teil unter der Maus wechselt weich zum kräftigeren Hover-Orange.
 // Während der Surround-Einspielung (weights): Die gerade spielenden Boxen leuchten
@@ -1031,50 +685,6 @@ function createHueGlow(geometry) {
   glow.userData = { alphas, sampleIndex, hasColors: false }
   glow.raycast = () => {} // Licht soll keine Klicks abfangen
   return glow
-}
-
-// Farben der Hue Lights aus dem Panoramabild berechnen: Für jeden Farbpunkt die
-// Durchschnittsfarbe im obersten Streifen (HUE_BAND) des SICHTBAREN Bildausschnitts
-// (Zuschnitt aus loadProjection beachtet). Danach auf LED-Helligkeit bringen:
-// Farbton bleibt, Sättigung etwas höher, Helligkeit einheitlich.
-// Ergebnis wird am Bild gespeichert → jede Szene wird nur einmal ausgewertet.
-function hueColorsFor(texture) {
-  if (texture.userData.hueColors) return texture.userData.hueColors
-  const image = texture.image
-  const width = 512 // verkleinert auswerten – reicht für Durchschnittsfarben
-  const height = Math.round((image.height * width) / image.width)
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  context.drawImage(image, 0, 0, width, height)
-  const data = context.getImageData(0, 0, width, height).data
-
-  const { offset, repeat } = texture
-  const top = Math.floor((1 - (offset.y + repeat.y)) * height) // Oberkante des sichtbaren Bereichs
-  const bandHeight = Math.max(1, Math.round(repeat.y * height * HUE_BAND))
-  const colors = []
-  for (let i = 0; i <= HUE_SAMPLES; i++) {
-    const half = 0.5 / HUE_SAMPLES
-    const x0 = Math.floor((offset.x + Math.max(0, i / HUE_SAMPLES - half) * repeat.x) * width)
-    const x1 = Math.max(x0 + 1, Math.ceil((offset.x + Math.min(1, i / HUE_SAMPLES + half) * repeat.x) * width))
-    let r = 0, g = 0, b = 0, n = 0
-    for (let y = top; y < top + bandHeight; y++) {
-      for (let x = x0; x < x1; x++) {
-        const k = (y * width + x) * 4
-        r += data[k]
-        g += data[k + 1]
-        b += data[k + 2]
-        n++
-      }
-    }
-    const color = new Color().setRGB(r / n / 255, g / n / 255, b / n / 255, SRGBColorSpace)
-    const hsl = {}
-    color.getHSL(hsl)
-    colors.push(color.setHSL(hsl.h, Math.min(1, hsl.s * HUE_SATURATION), 0.5))
-  }
-  texture.userData.hueColors = colors
-  return colors
 }
 
 // Berechnete Farben in das Leuchtband schreiben (Farbe × Transparenz der Reihe)

@@ -246,6 +246,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 
 **Schritt 5 – `ModelView.jsx` aufteilen** (von außen nach innen)
 1. **Reine Funktionen → `scene/lib/`, Konstanten → `config/`.** Kein Verhaltensrisiko. Die Unit-Tests importieren danach direkt, der Quelltext-Helfer entfällt.
+   *Erledigt.* Abweichungen vom Ordnerplan: zusätzlich `config/sounds.js` (Beep, Surround) und `scene/lib/surround.js` (Surround-Rechnung, getrennt von `listener.js`). `PROJECTION_ALIGN` steht bei `cropToAspect` in `wallMapping.js`. Die Hue-Farben werden statt in `texture.userData` in einer `WeakMap` zwischengespeichert. Nur bereichsübergreifende Konstanten liegen in `config/`, alle anderen wandern mit ihrer Komponente.
 2. **Icons und UI-Teile aus `App.jsx`** → `icons/`, `ui/`. Nur HTML, keine 3D-Logik.
 3. **`useModel`** herauslösen: gemeinsame Datenbasis für alle folgenden Komponenten.
 4. **WalkInOrb**: in sich geschlossen.

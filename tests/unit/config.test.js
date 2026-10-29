@@ -3,20 +3,17 @@
 
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { sections } from '../../src/config/sections.js'
 import { CLIMATES, PROJECTIONS, isVideoScene, sceneEntry } from '../../src/config/scenes.js'
 import { asset } from '../../src/config/assets.js'
-import { loadModelViewInternals } from '../helpers/modelViewInternals.js'
+import { VIEWS } from '../../src/config/views.js'
+import { HIGHLIGHT_GROUPS, MODEL_PATH } from '../../src/config/model.js'
+import { SPEAKER_SOUND, SURROUND_SOUND } from '../../src/config/sounds.js'
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url))
 // Pfad aus asset() → Datei in public/ (Basis-Pfad abschneiden)
 const publicFile = (url) => PUBLIC + url.slice(import.meta.env.BASE_URL.length)
-
-let mv
-beforeAll(async () => {
-  mv = await loadModelViewInternals()
-})
 
 describe('asset() – Medienpfade mit Basis-Pfad', () => {
   it('setzt den Basis-Pfad davor und entfernt einen führenden Schrägstrich', () => {
@@ -32,8 +29,8 @@ describe('Mediendateien existieren', () => {
     if (entry.sound) expect(existsSync(publicFile(entry.sound.src)), entry.sound.src).toBe(true)
   })
 
-  it.each(['MODEL_PATH', 'SPEAKER_SOUND', 'SURROUND_SOUND'])('%s (ModelView.jsx)', (name) => {
-    expect(existsSync(publicFile(mv[name])), mv[name]).toBe(true)
+  it.each(Object.entries({ MODEL_PATH, SPEAKER_SOUND, SURROUND_SOUND }))('%s (config/model.js, config/sounds.js)', (_, path) => {
+    expect(existsSync(publicFile(path)), path).toBe(true)
   })
 })
 
@@ -57,8 +54,8 @@ describe('sections.js verweist nur auf vorhandene Einträge', () => {
   })
 
   it.each(sections.map((s) => [s.id, s]))('Abschnitt "%s"', (_, section) => {
-    if (section.view) expect(mv.VIEWS, `view "${section.view}"`).toHaveProperty(section.view)
-    if (section.highlight) expect(mv.HIGHLIGHT_GROUPS, `highlight "${section.highlight}"`).toHaveProperty(section.highlight)
+    if (section.view) expect(VIEWS, `view "${section.view}"`).toHaveProperty(section.view)
+    if (section.highlight) expect(HIGHLIGHT_GROUPS, `highlight "${section.highlight}"`).toHaveProperty(section.highlight)
     for (const name of section.projections ?? []) {
       expect(PROJECTIONS, `projection "${name}"`).toHaveProperty(name)
     }

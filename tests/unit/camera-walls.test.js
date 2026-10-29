@@ -1,16 +1,20 @@
-// Unit-Tests: Kamera-Einpassung, Wand-Mapping und kleine Rechenhilfen aus ModelView.jsx
+// Unit-Tests: Kamera-Einpassung, Wand-Mapping und kleine Rechenhilfen (src/scene/lib)
 // (Grundlage: die Prüfskripte aus der Entwicklung – fit_test, uv_test, center_uv_test, …)
 
 import { beforeAll, describe, expect, it } from 'vitest'
 import { MathUtils, PerspectiveCamera, Quaternion, Texture, Vector3 } from 'three'
-import { loadModelViewInternals } from '../helpers/modelViewInternals.js'
+import { BASE_FOV, SCREEN_FILL, VIEWS } from '../../src/config/views.js'
+import { WALL_MATERIAL } from '../../src/config/model.js'
+import { PULSE_COUNT, PULSE_PERIOD } from '../../src/config/look.js'
+import { fitCamera } from '../../src/scene/lib/fitCamera.js'
+import { PROJECTION_ALIGN, cropToAspect, mapCenterVideoUVs, splitWalls } from '../../src/scene/lib/wallMapping.js'
+import { pulseLevel } from '../../src/scene/lib/pulse.js'
+import { bestShift } from '../../src/scene/lib/motion.js'
 import { loadModel } from '../helpers/loadModel.js'
 
-let mv // interne Funktionen/Konstanten aus ModelView.jsx
 let modelData // echtes 3D-Modell
 
 beforeAll(async () => {
-  mv = await loadModelViewInternals()
   modelData = await loadModel()
 })
 
@@ -41,12 +45,12 @@ describe('fitCamera – Modell passt vollständig und möglichst groß ins Bild'
     for (const aspect of aspects) {
       it(`Ansicht "${viewName}", Seitenverhältnis ${aspect}: in jeder Drehung im Bild, Rand ausgenutzt`, () => {
         const camera = new PerspectiveCamera(50, aspect)
-        mv.fitCamera(camera, aspect, modelData.points, mv.VIEWS[viewName].elevation)
+        fitCamera(camera, aspect, modelData.points, VIEWS[viewName].elevation)
         const { maxX, maxY } = maxScreenExtent(camera, modelData.vertices)
         // nie über den erlaubten Bereich (SCREEN_FILL) hinaus …
-        expect(Math.max(maxX, maxY)).toBeLessThanOrEqual(mv.SCREEN_FILL + 1e-3)
+        expect(Math.max(maxX, maxY)).toBeLessThanOrEqual(SCREEN_FILL + 1e-3)
         // … aber auch nicht unnötig klein: eine Richtung reicht fast bis an den Rand
-        expect(Math.max(maxX, maxY)).toBeGreaterThan(mv.SCREEN_FILL - 0.03)
+        expect(Math.max(maxX, maxY)).toBeGreaterThan(SCREEN_FILL - 0.03)
       })
     }
   }
@@ -54,15 +58,15 @@ describe('fitCamera – Modell passt vollständig und möglichst groß ins Bild'
   it('Zoom rückt die Kamera um den Faktor näher', () => {
     const a = new PerspectiveCamera(50, 1.6)
     const b = new PerspectiveCamera(50, 1.6)
-    mv.fitCamera(a, 1.6, modelData.points, mv.VIEWS.default.elevation, 1)
-    mv.fitCamera(b, 1.6, modelData.points, mv.VIEWS.default.elevation, 1.3)
+    fitCamera(a, 1.6, modelData.points, VIEWS.default.elevation, 1)
+    fitCamera(b, 1.6, modelData.points, VIEWS.default.elevation, 1.3)
     expect(b.position.length()).toBeCloseTo(a.position.length() / 1.3, 6)
   })
 
   it('setzt den Sichtwinkel wieder auf BASE_FOV zurück', () => {
     const camera = new PerspectiveCamera(75, 1.6)
-    mv.fitCamera(camera, 1.6, modelData.points, 0)
-    expect(camera.fov).toBe(mv.BASE_FOV)
+    fitCamera(camera, 1.6, modelData.points, 0)
+    expect(camera.fov).toBe(BASE_FOV)
   })
 })
 
@@ -73,14 +77,14 @@ describe('splitWalls / mapWallUVs – Wände als durchgehender Bildstreifen', ()
   beforeAll(() => {
     room = modelData.model.getObjectByName('MIR').clone()
     room.geometry = room.geometry.clone()
-    wallMaterial = mv.splitWalls(room)
+    wallMaterial = splitWalls(room)
   })
 
   it('teilt den Raum in Boden/Decke (4 Dreiecke) und Wände (6 Dreiecke)', () => {
     const groups = room.geometry.groups
     expect(groups).toHaveLength(2)
     expect(groups[0]).toMatchObject({ start: 0, count: 12, materialIndex: 0 })
-    expect(groups[1]).toMatchObject({ start: 12, count: 18, materialIndex: mv.WALL_MATERIAL })
+    expect(groups[1]).toMatchObject({ start: 12, count: 18, materialIndex: WALL_MATERIAL })
     expect(room.material).toHaveLength(2)
   })
 
@@ -121,7 +125,7 @@ describe('splitWalls / mapWallUVs – Wände als durchgehender Bildstreifen', ()
 
   it('mapCenterVideoUVs: 16:9-Video auf der Rückwand, Ränder schließen an den Ecken an', () => {
     const { wallAspect } = wallMaterial.userData // echtes Verhältnis der Wand (≈ 1,6)
-    mv.mapCenterVideoUVs(room.geometry, 16 / 9, wallAspect)
+    mapCenterVideoUVs(room.geometry, 16 / 9, wallAspect)
     const u = cornerU(room.geometry.attributes.uv2)
     const margin = (1 - wallAspect / (16 / 9)) / 2 // abgeschnittener Anteil je Seite (≈ 5 %)
     expect(u[1][0]).toBeCloseTo(margin, 4) // Rückwand beginnt bei 0,05 …
@@ -134,15 +138,15 @@ describe('splitWalls / mapWallUVs – Wände als durchgehender Bildstreifen', ()
 describe('cropToAspect – Bild ohne Verzerrung zuschneiden', () => {
   it('breiteres Ziel: oben/unten abschneiden, mittig (PROJECTION_ALIGN)', () => {
     const texture = new Texture()
-    mv.cropToAspect(texture, 3.54, 4.8)
+    cropToAspect(texture, 3.54, 4.8)
     expect(texture.repeat.x).toBe(1)
     expect(texture.repeat.y).toBeCloseTo(3.54 / 4.8, 6)
-    expect(texture.offset.y).toBeCloseTo((1 - 3.54 / 4.8) * mv.PROJECTION_ALIGN, 6)
+    expect(texture.offset.y).toBeCloseTo((1 - 3.54 / 4.8) * PROJECTION_ALIGN, 6)
   })
 
   it('schmaleres Ziel: links/rechts mittig abschneiden', () => {
     const texture = new Texture()
-    mv.cropToAspect(texture, 16 / 9, 1.6)
+    cropToAspect(texture, 16 / 9, 1.6)
     expect(texture.repeat.x).toBeCloseTo(1.6 / (16 / 9), 6)
     expect(texture.repeat.y).toBe(1)
     expect(texture.offset.x).toBeCloseTo((1 - 1.6 / (16 / 9)) / 2, 6)
@@ -151,21 +155,21 @@ describe('cropToAspect – Bild ohne Verzerrung zuschneiden', () => {
 
 describe('pulseLevel – dreimal pulsieren, dann an', () => {
   it('beginnt dunkel, erreicht nach einer halben Periode den Höhepunkt', () => {
-    expect(mv.pulseLevel(0)).toBeCloseTo(0, 6)
-    expect(mv.pulseLevel(mv.PULSE_PERIOD / 2)).toBeCloseTo(1, 6)
-    expect(mv.pulseLevel(mv.PULSE_PERIOD)).toBeCloseTo(0, 6)
+    expect(pulseLevel(0)).toBeCloseTo(0, 6)
+    expect(pulseLevel(PULSE_PERIOD / 2)).toBeCloseTo(1, 6)
+    expect(pulseLevel(PULSE_PERIOD)).toBeCloseTo(0, 6)
   })
 
   it('bleibt nach dem letzten Puls dauerhaft an', () => {
-    const end = (mv.PULSE_COUNT - 0.5) * mv.PULSE_PERIOD
-    expect(mv.pulseLevel(end)).toBe(1)
-    expect(mv.pulseLevel(end + 10)).toBe(1)
+    const end = (PULSE_COUNT - 0.5) * PULSE_PERIOD
+    expect(pulseLevel(end)).toBe(1)
+    expect(pulseLevel(end + 10)).toBe(1)
   })
 
   it('liegt immer zwischen 0 und 1', () => {
     for (let t = 0; t < 3; t += 0.05) {
-      expect(mv.pulseLevel(t)).toBeGreaterThanOrEqual(0)
-      expect(mv.pulseLevel(t)).toBeLessThanOrEqual(1)
+      expect(pulseLevel(t)).toBeGreaterThanOrEqual(0)
+      expect(pulseLevel(t)).toBeLessThanOrEqual(1)
     }
   })
 })
@@ -176,12 +180,12 @@ describe('bestShift – Verschiebung zwischen zwei Videobildern erkennen', () =>
 
   // Toleranz ±0,05 px: die Feinberechnung (Parabel) liefert Bruchteile eines Pixels
   it('erkennt keine Bewegung bei gleichem Bild', () => {
-    expect(mv.bestShift(profile(0), profile(0))).toBeCloseTo(0, 1)
+    expect(bestShift(profile(0), profile(0))).toBeCloseTo(0, 1)
   })
 
   for (const shift of [-5, -2, 3, 6]) {
     it(`erkennt eine Verschiebung um ${shift} Pixel`, () => {
-      expect(mv.bestShift(profile(0), profile(shift))).toBeCloseTo(shift, 0)
+      expect(bestShift(profile(0), profile(shift))).toBeCloseTo(shift, 0)
     })
   }
 })

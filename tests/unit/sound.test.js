@@ -4,7 +4,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Group, Vector3 } from 'three'
 import { directionFromAngles, speakerWeights } from '../../src/phantomSource.js'
-import { loadModelViewInternals } from '../helpers/modelViewInternals.js'
+import { VIEWS } from '../../src/config/views.js'
+import { HIGHLIGHT_GROUPS } from '../../src/config/model.js'
+import { soundDirection } from '../../src/scene/lib/listener.js'
+import { surroundWeights } from '../../src/scene/lib/surround.js'
 import { loadModel } from '../helpers/loadModel.js'
 
 const deg = (d) => (d * Math.PI) / 180
@@ -56,25 +59,23 @@ describe('speakerWeights – Phantomquelle auf die nächsten Lautsprecher vertei
 })
 
 describe('Surround-Rundlauf mit dem echten Modell (Frontalansicht)', () => {
-  let mv
   let speakers
 
   beforeAll(async () => {
-    mv = await loadModelViewInternals()
     const { model, center } = await loadModel()
     // wie in ModelView: Modell zentriert auf dem Drehteller, Frontalansicht = Drehung VIEWS.front.turn
     model.position.sub(center)
     const turntable = new Group()
     turntable.add(model)
-    turntable.rotation.y = mv.VIEWS.front.turn
+    turntable.rotation.y = VIEWS.front.turn
     turntable.updateMatrixWorld(true)
     // Kamera schaut wie in fitCamera aus Richtung (1, ·, 1)
     const camera = { position: new Vector3(1, 0.2, 1) }
     // Lautsprecher-Liste wie directionalSpeakers (ohne Subwoofer)
     speakers = []
     model.traverse((mesh) => {
-      if (!mesh.isMesh || !mv.HIGHLIGHT_GROUPS.speaker.test(mesh.name) || /subwoofer/i.test(mesh.name)) return
-      speakers.push({ key: mesh.name, ...mv.soundDirection(mesh, camera) })
+      if (!mesh.isMesh || !HIGHLIGHT_GROUPS.speaker.test(mesh.name) || /subwoofer/i.test(mesh.name)) return
+      speakers.push({ key: mesh.name, ...soundDirection(mesh, camera) })
     })
   })
 
@@ -90,7 +91,7 @@ describe('Surround-Rundlauf mit dem echten Modell (Frontalansicht)', () => {
     [0.375, 'hinten', ['speaker1', 'speaker1001']],
     [0.5, 'wieder links', ['speaker3']],
   ])('Fortschritt %s (%s): führende Box %j', (progress, _, expected) => {
-    const weights = mv.surroundWeights(speakers, progress)
+    const weights = surroundWeights(speakers, progress)
     const leader = [...weights].sort((a, b) => b[1] - a[1])[0][0]
     expect(expected).toContain(leader)
   })
