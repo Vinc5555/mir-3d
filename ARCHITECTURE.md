@@ -300,3 +300,15 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 - **Handy-Ansicht:** Das Raster ist vorbereitet, Bedienung per Touch folgt später.
 - **`prefers-reduced-motion` in 3D:** Das ist Schritt 7. Durch die Aufteilung lässt es sich dann zentral in CameraRig, Turntable und Plate umsetzen.
 - **Ladeanzeige und Fehlerbehandlung:** ebenfalls Schritt 7. `useModel` und Screens sind dann die Stellen für Ladezustand und Fehlermeldungen.
+
+---
+
+## Bekannte Fehler
+
+### Rückwand in Chrome zu dunkel (Geruchsausgabe)
+
+- **Beobachtung:** Im Abschnitt „Geruchsausgabe“ (Lavendel) erscheint die Rückwand deutlich dunkler als die Seitenwände. Das tritt schon auf, wenn man von der Startseite direkt hinscrollt, ohne vorher etwas zu bedienen.
+- **Wo:** nur in Chrome mit Grafikkarte *Intel UHD Graphics 620* (`chrome://gpu`: ANGLE, Direct3D11, Treiber 22.20.16.4771). In der Browser-Vorschau von VS Code und im Testbrowser (Playwright/SwiftShader) ist die Wand korrekt hell.
+- **Seit wann:** schon auf `master` **vor** Schritt 4 vorhanden (geprüft am 29.10.2026). Der Fehler stammt also nicht aus dem Umbau.
+- **Vermutung (noch nicht geprüft):** Direkt an der Rückwand liegen mehrere halbdurchsichtige Flächen übereinander: Wandmaterial (`transparent`), Klima-Overlay und Hue-Leiste. Je nach Grafikkarte werden sie in anderer Reihenfolge oder mit anderer Tiefengenauigkeit gezeichnet. Dann kann eine eigentlich unsichtbare Fläche (Deckkraft 0) die Wand verdecken oder abdunkeln. Dass nur eine Wand betroffen ist, spricht gegen einen allgemeinen Belichtungsfehler.
+- **Plan:** Behebung in **Schritt 5**, sobald Walls, Screens, Climate und HueLights eigene Komponenten sind. Dann lassen sie sich einzeln abschalten, um den Verursacher zu finden. Die Behebung kommt als eigener Commit, getrennt vom Umbau, und wird in Chrome auf dieser Grafikkarte geprüft.
