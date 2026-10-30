@@ -315,8 +315,9 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 
 ### Offen bzw. bewusst nicht Teil des Umbaus
 - **Handy-Ansicht:** Das Raster ist vorbereitet, Bedienung per Touch folgt später.
-- **`prefers-reduced-motion` in 3D:** Das ist Schritt 7. Durch die Aufteilung lässt es sich dann zentral in CameraRig, Turntable und Plate umsetzen.
-- **Ladeanzeige und Fehlerbehandlung:** ebenfalls Schritt 7. `useModel` und Screens sind dann die Stellen für Ladezustand und Fehlermeldungen.
+- **`prefers-reduced-motion` in 3D:** *erledigt in Schritt 7.* `reducedMotion` im Store, Werte in `config/views.js`, umgesetzt in Turntable, CameraRig, Plate, WalkInOrb und `cameraFlight`.
+- **Ladeanzeige und Fehlerbehandlung:** *erledigt in Schritt 7.* Die 3D-Ansicht wird per `React.lazy` nachgeladen. Die Ladeanzeige zeigt den Fortschritt des Modells (`useLoader` mit `onProgress`). Die Error Boundary (`ui/SceneErrorBoundary.jsx`) fängt Fehler der 3D-Ansicht ab, der WebGL-Kontextverlust wird in `ModelView` überwacht. Medienfehler meldet `reportMediaError` im Store.
+- **Noch offen (Performance):** Die Bewegungsmessung liest jedes Videobild per `getImageData` im Hauptthread. Eine Drosselung würde die Vibration verändern. Während der Raster-Übergänge (1,2 s) wird die Zeichenfläche bei jedem Bild neu skaliert. Beides fällt erst auf schwacher Hardware bzw. mobil auf, also bei Schritt 8.
 
 ---
 

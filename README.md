@@ -34,11 +34,11 @@ Weitere Befehle:
 | `npm run build` | fertige Website nach `dist/` bauen |
 | `npm run preview` | den Build lokal ansehen → http://localhost:4173 |
 | `npm run lint` | Code mit ESLint prüfen |
-| `npm test` | alle Tests: erst Unit-Tests, dann Browser-Test |
+| `npm test` | alle Tests: erst Unit-Tests, dann Browser-Tests |
 | `npm run test:unit` | nur Unit-Tests (Vitest, wenige Sekunden) |
-| `npm run test:e2e` | nur Browser-Test (Playwright, ca. 1–2 Minuten) |
+| `npm run test:e2e` | nur Browser-Tests (Playwright, ca. 2–3 Minuten) |
 
-**Tests:** Unit-Tests (`tests/unit/`) prüfen die Rechenfunktionen (Kamera-Einpassung, Wand-Mapping, Klangverteilung) und die Konfiguration (Verweise, vorhandene Mediendateien). Der Browser-Test (`tests/e2e/`) baut die Seite, fährt alle 6 Abschnitte an und prüft, dass keine Fehler auftreten. Vor dem ersten Browser-Test einmalig `npx playwright install chromium` ausführen. Bei einem Fehlschlag zeigt `npx playwright show-report` einen Bericht mit dem Ablauf.
+**Tests:** Unit-Tests (`tests/unit/`) prüfen die Rechenfunktionen (Kamera-Einpassung, Wand-Mapping, Klangverteilung) und die Konfiguration (Verweise, vorhandene Mediendateien). Die Browser-Tests (`tests/e2e/`) bauen die Seite und prüfen im echten Browser: alle 6 Abschnitte ohne Fehler (`smoke`), verständliche Meldungen bei fehlenden Dateien und bei Verlust der 3D-Grafik (`robustness`), und dass bei „Bewegung reduzieren“ nichts von selbst dreht (`reduced-motion`). Sie laufen nacheinander, weil jeder 3D per Software rechnet. Vor dem ersten Browser-Test einmalig `npx playwright install chromium` ausführen. Bei einem Fehlschlag zeigt `npx playwright show-report` einen Bericht mit dem Ablauf.
 
 **Windows/PowerShell:** Meldet PowerShell, dass die Ausführung von Skripts deaktiviert ist, `npm.cmd` statt `npm` verwenden (z. B. `npm.cmd run dev`) oder einmalig `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` ausführen.
 
