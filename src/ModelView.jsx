@@ -14,6 +14,7 @@
 import { Suspense, useRef } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { BASE_FOV } from './config/views.js'
+import TimelineClock from './timelines/TimelineClock.jsx'
 import { useModel } from './scene/useModel.js'
 import Turntable from './scene/Turntable.jsx'
 import CameraRig from './scene/CameraRig.jsx'
@@ -74,6 +75,9 @@ export default function ModelView() {
           directionalLight wirkt wie Sonnenlicht aus einer Richtung */}
       <ambientLight intensity={0.6} />
       <directionalLight position={[5, 5, 5]} intensity={1} />
+
+      {/* Uhr für alle Abläufe (GSAP) – außerhalb von Suspense, läuft immer */}
+      <TimelineClock />
 
       {/* Suspense: Solange das Modell noch lädt, wird fallback angezeigt
           (hier: nichts). Ist es geladen, erscheint es automatisch. */}

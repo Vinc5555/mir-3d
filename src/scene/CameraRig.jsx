@@ -5,7 +5,7 @@
 // (config/views.js); fitCamera rechnet die Entfernung so, dass das Modell in
 // jeder Drehstellung ganz zu sehen ist.
 // Im Raum (Store: immersiveMode): Die Kamera fliegt in FLY_DURATION Sekunden von
-// außen auf Augenhöhe in den Raum und zurück. 'free' = mit der Maus umschauen
+// außen auf Augenhöhe in den Raum und zurück (Ablauf: timelines/cameraFlight.js). 'free' = mit der Maus umschauen
 // (Pointer Lock), 'cinematic' = Blick fest auf die Leinwand (automatischer Einflug
 // beim Video). Esc bzw. Verlust des Pointer Locks beendet die Ansicht. Beim Video
 // ruckelt die Kamera im Raum leicht mit.
@@ -19,8 +19,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { MathUtils, Vector3 } from 'three'
-import { BASE_FOV, EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, VIEWS } from '../config/views.js'
+import { BASE_FOV, EYE_HEIGHT, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, VIEWS } from '../config/views.js'
 import { selectSection, useStore } from '../store/useStore.js'
+import { flyCamera } from '../timelines/cameraFlight.js'
 import { FRAME_ORDER } from './frameOrder.js'
 import { fitCamera } from './lib/fitCamera.js'
 import { useModel } from './useModel.js'
@@ -87,6 +88,34 @@ export default function CameraRig({ turntable }) {
     return toTop - MathUtils.degToRad(IMMERSIVE_FOV / 2)
   }, [roomBox, roomCenter])
 
+  // Raum betreten/verlassen → Kameraflug (GSAP-Tween auf k). Ein neuer Flug ersetzt
+  // den laufenden (z.B. Esc mitten im Einflug → ab hier zurück).
+  // Direkt beim Ändern im Store gestartet (subscribe), nicht erst nach dem Neuzeichnen
+  // durch React – sonst begänne der Flug je nach Bildrate spürbar später als vorher.
+  // Im selben Moment wird die Start-Blickrichtung festgelegt (nur beim Hineinfliegen
+  // von außen): von der Außenkamera in den Raum; frei umschauen: geradeaus,
+  // automatischer Einflug: Leinwand-Oberkante = oberer Bildrand.
+  useEffect(() => {
+    const look = immersion.current
+    let inside = useStore.getState().immersiveMode !== null
+    let flight = null
+    const unsubscribe = useStore.subscribe(({ immersiveMode }) => {
+      if ((immersiveMode !== null) === inside) return
+      inside = immersiveMode !== null
+      if (inside && look.k < 0.01) {
+        const outside = cameraState.current.outside
+        look.yaw = Math.atan2(-outside.x, -outside.z)
+        look.pitch = immersiveMode === 'free' ? 0 : screenPitch
+      }
+      flight?.kill()
+      flight = flyCamera(look, inside)
+    })
+    return () => {
+      unsubscribe()
+      flight?.kill()
+    }
+  }, [screenPitch])
+
   // Im Raum: Mausbewegung dreht den Blick (nur bei lookAround). Esc (bzw. Verlust
   // des Pointer Locks, den der Browser bei Esc selbst aufhebt) beendet die Ansicht.
   // Pointer Lock = Mauszeiger verschwindet, Bewegungen werden unbegrenzt gemeldet
@@ -99,14 +128,6 @@ export default function CameraRig({ turntable }) {
     if (!immersive) return
     const canvas = gl.domElement
     const look = immersion.current
-    if (look.k < 0.01) {
-      // Start-Blickrichtung (nur beim Hineinfliegen): von der Außenkamera in den Raum
-      const outside = cameraState.current.outside
-      look.yaw = Math.atan2(-outside.x, -outside.z)
-      // frei umschauen: geradeaus; automatischer Einflug: Leinwand-Oberkante = oberer Bildrand
-      look.pitch = lookAround ? 0 : screenPitch
-    }
-
     const exit = exitRoom
     const onMove = (e) => {
       look.yaw -= e.movementX * LOOK_SPEED
@@ -131,7 +152,7 @@ export default function CameraRig({ turntable }) {
       canvas.removeEventListener('click', onClickLock)
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     }
-  }, [immersive, lookAround, gl, exitRoom, screenPitch])
+  }, [immersive, lookAround, gl, exitRoom])
 
   // Pro Bild, nach dem Drehteller (frameOrder.js)
   useFrame((_, delta) => {
@@ -161,12 +182,10 @@ export default function CameraRig({ turntable }) {
 
     // Im Raum stehen: Kamera weich zwischen Außenansicht und Augenhöhe bewegen.
     // Der Augenpunkt dreht mit dem Modell (Drehteller) mit.
-    // k läuft gleichmäßig in FLY_DURATION Sekunden von 0 nach 1 (bzw. zurück);
+    // k (0 = außen … 1 = innen) stellt der Kameraflug (GSAP) gleichmäßig weiter;
     // die sanfte Beschleunigung/Bremsung macht applyImmersiveCamera.
     eyeWorld.copy(eye).applyAxisAngle(UP, turntable.current.rotation.y)
     const imm = immersion.current
-    const step = delta / FLY_DURATION
-    imm.k = store.immersiveMode !== null ? Math.min(1, imm.k + step) : Math.max(0, imm.k - step)
     if (imm.k > 0.001) {
       applyImmersiveCamera(camera, cam.outside, eyeWorld, imm, imm.k)
       jitterCamera(camera, CAMERA_SHAKE * store.rumble * imm.k) // Ruckler auch im Blick
