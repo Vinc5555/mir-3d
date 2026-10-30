@@ -49,8 +49,10 @@ export default function WalkInOrb({ turntable }) {
     a.show = fade(a.show, walkIn && !immersive, FADE_SPEED, delta)
     a.hover = fade(a.hover, hovered.current, HOVER_SPEED, delta)
     const pulse = Math.sin(state.clock.elapsedTime * PULSE_SPEED) // −1 … 1, ca. 2 s pro Puls
+    // Bei "weniger Bewegung" pulsiert nur der Lichtring, nicht die Größe
+    const grow = useStore.getState().reducedMotion ? 0 : pulse
     orb.current.position.copy(a.position.copy(eye).applyAxisAngle(UP, turntable.current.rotation.y))
-    orb.current.scale.setScalar(a.show * (1 + 0.08 * pulse + 0.15 * a.hover))
+    orb.current.scale.setScalar(a.show * (1 + 0.08 * grow + 0.15 * a.hover))
     orb.current.visible = a.show > 0.01
     halo.current.opacity = (HALO_OPACITY + 0.15 * pulse) * a.show
   })

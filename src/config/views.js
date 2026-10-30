@@ -35,3 +35,11 @@ export const IMMERSIVE_FOV = 75 // weiterer Sichtwinkel im Raum (Grad)
 export const FLY_DURATION = 3.5 // Dauer des Ein-/Ausflugs in Sekunden
 export const LOOK_SPEED = 0.0025 // Drehung des Blicks pro Pixel Mausbewegung (Radiant)
 export const MAX_PITCH = MathUtils.degToRad(80) // so weit kann man nach oben/unten schauen
+
+// ---------- Weniger Bewegung (Betriebssystem-Einstellung "Bewegung reduzieren") ----------
+// Für Menschen, denen Bewegung auf dem Bildschirm Schwindel oder Übelkeit macht
+// (vestibuläre Störungen). Dann gilt in der 3D-Szene: keine Drehung auf der
+// Startseite, kein Zittern von Kamera, Raum und Bodenplatte (Vibration nur als
+// Leuchten und Wellen), kein Pulsieren der Größe des Buttons – und:
+export const REDUCED_FLY_DURATION = 0.5 // Ein-/Ausflug in den Raum (Sekunden) statt FLY_DURATION
+export const REDUCED_VIEW_SPEED = 8 // Ansichtswechsel (Drehung, Höhenwinkel, Zoom) schneller statt 2

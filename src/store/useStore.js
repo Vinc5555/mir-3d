@@ -18,6 +18,9 @@ import { create } from 'zustand'
 import { sections } from '../config/sections.js'
 import { CLIMATES, isVideoScene, sceneEntry } from '../config/scenes.js'
 
+// Betriebssystem-Einstellung "Bewegung reduzieren" (prefers-reduced-motion)
+const reducedMotionQuery = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null
+
 // Anfangszustand der Abfolge nach dem Video: noch nichts sichtbar
 const EMPTY_VIEW = { scene: null, climate: null, temperature: null }
 
@@ -101,6 +104,11 @@ export const useStore = create((set) => ({
   // Ende der Abfolge – alles vorbei, die Kamera fliegt aus dem Raum
   endSequence: () => set({ sequence: null, sequenceView: EMPTY_VIEW, immersiveMode: null }),
 
+  // --- Barrierefreiheit ------------------------------------------------------
+  // Weniger Bewegung in der 3D-Szene (siehe config/views.js); folgt der
+  // Betriebssystem-Einstellung, auch wenn sie während des Besuchs geändert wird
+  reducedMotion: reducedMotionQuery?.matches ?? false,
+
   // --- Laden der 3D-Ansicht ---------------------------------------------------
   // Fortschritt der Modelldatei 0…1 (useModel) und ob die Szene steht (ModelView)
   loadProgress: 0,
@@ -175,6 +183,8 @@ export const useStore = create((set) => ({
     set((s) => ({ speakerPings: [...s.speakerPings, { origin, target, time: performance.now() / 1000 }] })),
   takeSpeakerPings: () => set({ speakerPings: [] }),
 }))
+
+reducedMotionQuery?.addEventListener('change', (event) => useStore.setState({ reducedMotion: event.matches }))
 
 // -----------------------------------------------------------------------------
 // Abgeleitete Werte ("Selektoren"): werden aus dem Zustand berechnet, nicht

@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { MathUtils, Vector3 } from 'three'
-import { BASE_FOV, EYE_HEIGHT, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, VIEWS } from '../config/views.js'
+import { BASE_FOV, EYE_HEIGHT, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, REDUCED_VIEW_SPEED, VIEWS } from '../config/views.js'
 import { selectSection, useStore } from '../store/useStore.js'
 import { flyCamera } from '../timelines/cameraFlight.js'
 import { FRAME_ORDER } from './frameOrder.js'
@@ -108,7 +108,7 @@ export default function CameraRig({ turntable }) {
         look.pitch = immersiveMode === 'free' ? 0 : screenPitch
       }
       flight?.kill()
-      flight = flyCamera(look, inside)
+      flight = flyCamera(look, inside, useStore.getState().reducedMotion)
     })
     return () => {
       unsubscribe()
@@ -162,10 +162,11 @@ export default function CameraRig({ turntable }) {
     // Höhenwinkel und Zoom weich zur Ansicht führen (Zoom: 1 = ganzes Modell, wenn
     // in der Ansicht nichts angegeben ist)
     const cam = cameraState.current
-    cam.elevation = MathUtils.damp(cam.elevation, target.elevation, VIEW_SPEED, delta)
+    const viewSpeed = store.reducedMotion ? REDUCED_VIEW_SPEED : VIEW_SPEED // weniger Bewegung: schneller da
+    cam.elevation = MathUtils.damp(cam.elevation, target.elevation, viewSpeed, delta)
     if (Math.abs(cam.elevation - target.elevation) < 1e-4) cam.elevation = target.elevation
     const targetZoom = target.zoom ?? 1
-    cam.zoom = MathUtils.damp(cam.zoom ?? 1, targetZoom, VIEW_SPEED, delta)
+    cam.zoom = MathUtils.damp(cam.zoom ?? 1, targetZoom, viewSpeed, delta)
     if (Math.abs(cam.zoom - targetZoom) < 1e-4) cam.zoom = targetZoom
 
     // Kamera nur neu einpassen, wenn sich Höhenwinkel, Zoom oder Fenstergröße geändert haben
@@ -188,7 +189,8 @@ export default function CameraRig({ turntable }) {
     const imm = immersion.current
     if (imm.k > 0.001) {
       applyImmersiveCamera(camera, cam.outside, eyeWorld, imm, imm.k)
-      jitterCamera(camera, CAMERA_SHAKE * store.rumble * imm.k) // Ruckler auch im Blick
+      // Ruckler auch im Blick – nicht bei "weniger Bewegung"
+      if (!store.reducedMotion) jitterCamera(camera, CAMERA_SHAKE * store.rumble * imm.k)
       imm.active = true
     } else if (imm.active) {
       imm.active = false // wieder ganz draußen → normale Kamera wiederherstellen

@@ -9,15 +9,16 @@
 // =============================================================================
 
 import { gsap } from 'gsap'
-import { FLY_DURATION } from '../config/views.js'
+import { FLY_DURATION, REDUCED_FLY_DURATION } from '../config/views.js'
 
 // immersion = Objekt mit k (wird vom Tween verändert); inside = hinein (true) / hinaus
+// reduced = weniger Bewegung gewünscht → kurzer Flug (REDUCED_FLY_DURATION)
 // Rückgabe: der Tween (zum Abbrechen mit .kill())
-export function flyCamera(immersion, inside) {
+export function flyCamera(immersion, inside, reduced = false) {
   const target = inside ? 1 : 0
   return gsap.to(immersion, {
     k: target,
-    duration: FLY_DURATION * Math.abs(target - immersion.k),
+    duration: (reduced ? REDUCED_FLY_DURATION : FLY_DURATION) * Math.abs(target - immersion.k),
     ease: 'none',
   })
 }

@@ -15,7 +15,7 @@
 
 import { useFrame } from '@react-three/fiber'
 import { MathUtils, Vector3 } from 'three'
-import { ROTATION_SPEED, VIEWS } from '../config/views.js'
+import { REDUCED_VIEW_SPEED, ROTATION_SPEED, VIEWS } from '../config/views.js'
 import { selectSection, useStore } from '../store/useStore.js'
 import { FRAME_ORDER } from './frameOrder.js'
 import { shake } from './lib/shake.js'
@@ -35,18 +35,19 @@ export default function Turntable({ ref, children }) {
     // werden dabei ignoriert (damp = gedämpfte Annäherung).
     const t = ref.current
     let turnSettled = false
-    if (section.rotate ?? false) {
+    // Bei "weniger Bewegung" dreht sich das Modell nicht von selbst (bleibt in der Ansicht)
+    if ((section.rotate ?? false) && !store.reducedMotion) {
       t.rotation.y += delta * ROTATION_SPEED
     } else {
       const fullTurn = Math.PI * 2
       const goal = target.turn + Math.round((t.rotation.y - target.turn) / fullTurn) * fullTurn
-      t.rotation.y = MathUtils.damp(t.rotation.y, goal, TURN_SPEED, delta)
+      t.rotation.y = MathUtils.damp(t.rotation.y, goal, store.reducedMotion ? REDUCED_VIEW_SPEED : TURN_SPEED, delta)
       turnSettled = Math.abs(t.rotation.y - goal) < 0.01
     }
     if (store.turnSettled !== turnSettled) useStore.setState({ turnSettled })
 
     // Vibration beim Video (Stärke misst VideoAnalyzer): der ganze Raum wackelt leicht mit
-    shake(t, ORIGIN, ROOM_SHAKE * store.rumble)
+    shake(t, ORIGIN, store.reducedMotion ? 0 : ROOM_SHAKE * store.rumble)
   }, FRAME_ORDER.turntable)
 
   return <group ref={ref}>{children}</group>

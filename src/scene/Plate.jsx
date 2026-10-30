@@ -65,8 +65,9 @@ export default function Plate() {
 
   useFrame((state) => {
     if (!plate) return
-    const rumble = useStore.getState().rumble
-    shake(plate, plateRest, PLATE_SHAKE * rumble)
+    const { rumble, reducedMotion } = useStore.getState()
+    // Zittern nicht bei "weniger Bewegung" – dann zeigen Leuchten und Wellen die Vibration
+    shake(plate, plateRest, reducedMotion ? 0 : PLATE_SHAKE * rumble)
 
     // Wellen: Jede wächst von Plattengröße auf RIPPLE_GROWTH und verblasst dabei;
     // die Wellen sind zeitlich versetzt → ständiger Strom nach außen.
