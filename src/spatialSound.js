@@ -39,8 +39,16 @@ function loadBuffer(url) {
     buffers.set(
       url,
       fetch(url)
-        .then((response) => response.arrayBuffer())
-        .then((data) => audioContext.decodeAudioData(data)),
+        .then((response) => {
+          // z.B. 404: sonst würde die Fehlerseite als Ton dekodiert (unverständlicher Fehler)
+          if (!response.ok) throw new Error(`HTTP ${response.status} beim Laden von ${url}`)
+          return response.arrayBuffer()
+        })
+        .then((data) => audioContext.decodeAudioData(data))
+        .catch((error) => {
+          buffers.delete(url) // beim nächsten Mal neuer Versuch
+          throw error
+        }),
     )
   }
   return buffers.get(url)

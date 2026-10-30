@@ -14,7 +14,7 @@ import { selectSection, selectTemperature, useStore } from './store/useStore.js'
 import { useSequenceTimeline } from './timelines/useSequenceTimeline.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 import BrandTitle from './ui/BrandTitle.jsx'
-import { ImmersiveHint, SoundHints } from './ui/Hints.jsx'
+import { ImmersiveHint, MediaErrors, SoundHints } from './ui/Hints.jsx'
 import LoadingIndicator from './ui/LoadingIndicator.jsx'
 import SceneErrorBoundary from './ui/SceneErrorBoundary.jsx'
 import ContextLostMessage from './ui/ContextLostMessage.jsx'
@@ -80,11 +80,13 @@ export default function App() {
       </div>
 
       {/* Zeile unter dem Modell (eigener Rasterbereich, überdeckt das Modell nie):
-          Scroll-Hinweis der Startseite, Bedienleiste, Hinweise zum Surround-Sound */}
+          Scroll-Hinweis der Startseite, Bedienleiste, Hinweise zum Surround-Sound
+          und zu Ladefehlern */}
       <div className="stage-footer">
         {section.layout === 'intro' && <ScrollHint />}
         <SceneControls />
         <SoundHints />
+        <MediaErrors />
       </div>
 
       {/* Überschrift.

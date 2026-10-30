@@ -422,6 +422,11 @@
   }
 }
 
+/* Ladefehler (Bild/Video/Ton) – gleiche Form wie die Hinweise, rote Umrandung */
+.media-error {
+  border-color: #e07a72;
+}
+
 /* ---------- Ladeanzeige der 3D-Ansicht (über dem Modellbereich) ---------- */
 .loading {
   position: absolute;

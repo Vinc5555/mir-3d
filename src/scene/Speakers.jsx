@@ -28,6 +28,7 @@ import { audioAllowed, onAudioUnlock, playMovingSound, playSpatialSound } from '
 import { selectSection, useStore } from '../store/useStore.js'
 import { FRAME_ORDER } from './frameOrder.js'
 import { soundDirection } from './lib/listener.js'
+import { soundError } from './lib/mediaNames.js'
 import { directionalSpeakers, surroundWeights } from './lib/surround.js'
 import { useModel } from './useModel.js'
 
@@ -49,12 +50,20 @@ function startSurround(state, parts, camera, onChange) {
   const speakers = directionalSpeakers(parts, camera) // Positionen bei fester Frontalansicht
   state.speakers = speakers
   state.status = 'loading'
-  playMovingSound(SURROUND_SOUND, speakers, (progress) => surroundWeights(speakers, progress)).then((handle) => {
-    if (token !== state.token) return handle.stop()
-    state.handle = handle
-    state.status = 'playing'
-    onChange?.('playing')
-  })
+  playMovingSound(SURROUND_SOUND, speakers, (progress) => surroundWeights(speakers, progress))
+    .then((handle) => {
+      if (token !== state.token) return handle.stop()
+      state.handle = handle
+      state.status = 'playing'
+      onChange?.('playing')
+    })
+    .catch((error) => {
+      if (token !== state.token) return
+      // Sound fehlt: melden und Einspielung beenden – die Boxen bleiben einzeln anklickbar
+      useStore.getState().reportMediaError(soundError(SURROUND_SOUND), error)
+      state.status = 'idle'
+      onChange?.('idle')
+    })
 }
 
 // turntable = Ref auf den Drehteller: Die Raummitte (Ziel der Schallwellen) dreht mit.
@@ -154,7 +163,9 @@ export default function Speakers({ turntable, children }) {
     const object = frontHit(e)
     const part = parts.get(object)
     if (part && part.group === highlight && part.group === 'speaker' && clickable()) {
-      playSpatialSound(SPEAKER_SOUND, soundDirection(object, camera))
+      playSpatialSound(SPEAKER_SOUND, soundDirection(object, camera)).catch((error) =>
+        useStore.getState().reportMediaError(soundError(SPEAKER_SOUND), error),
+      )
       const origin = new Box3().setFromObject(object).getCenter(new Vector3())
       const target = eye.clone().applyAxisAngle(UP, turntable.current.rotation.y)
       pingSpeaker(origin.toArray(), target.toArray())

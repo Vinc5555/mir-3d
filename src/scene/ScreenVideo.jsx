@@ -25,6 +25,7 @@ import { sceneEntry } from '../config/scenes.js'
 import { connectVideoAudio, playSoundClip, preloadSound } from '../spatialSound.js'
 import { selectProjection, selectVideoPlaying, useStore } from '../store/useStore.js'
 import { FRAME_ORDER } from './frameOrder.js'
+import { fileName, projectionError, soundError } from './lib/mediaNames.js'
 import { loadProjection } from './lib/projections.js'
 import { createVideoCues, syncVideoCues } from '../timelines/videoSequence.js'
 import { useModel } from './useModel.js'
@@ -56,10 +57,12 @@ function startSceneSound(state, entry) {
   stopSceneSound(state)
   if (!entry.sound) return
   const token = state.soundToken
-  playSoundClip(entry.sound.src, entry.sound).then((handle) => {
-    if (token !== state.soundToken) return handle.stop()
-    state.sound = handle
-  })
+  playSoundClip(entry.sound.src, entry.sound)
+    .then((handle) => {
+      if (token !== state.soundToken) return handle.stop()
+      state.sound = handle
+    })
+    .catch((error) => useStore.getState().reportMediaError(soundError(entry.sound.src), error))
 }
 
 // Szenen-Sound vorzeitig sanft ausblenden (Pause, Abschnitt verlassen)
@@ -84,6 +87,7 @@ export default function ScreenVideo({ videoState }) {
     if (entry?.type !== 'video') return
     let cancelled = false
     const state = videoState.current
+    const { reportMediaError } = useStore.getState()
     loadProjection(entry, wallMaterial.userData).then((texture) => {
       if (cancelled) return
       const video = texture.image
@@ -109,17 +113,24 @@ export default function ScreenVideo({ videoState }) {
       })
       if (videoPlaying) {
         state.analyser = connectVideoAudio(video)
-        if (entry.sound) preloadSound(entry.sound.src) // startet später ohne Verzögerung
+        if (entry.sound) {
+          // startet später ohne Verzögerung
+          preloadSound(entry.sound.src).catch((error) => reportMediaError(soundError(entry.sound.src), error))
+        }
         video.onended = () => {
           resetVideo(texture) // zurück aufs Standbild für das nächste Mal
           videoEnded()
         }
-        playVideo(texture).catch(() => videoEnded())
+        playVideo(texture).catch((error) => {
+          // AbortError = Abspielen wurde durch Anhalten unterbrochen – kein Fehler
+          if (error.name !== 'AbortError') reportMediaError(`Video „${fileName(entry.src)}“ konnte nicht abgespielt werden.`, error)
+          videoEnded()
+        })
       } else {
         video.pause()
         stopSceneSound(state) // Pause/Ende: Szenen-Sound sanft ausblenden
       }
-    })
+    }, (error) => !cancelled && reportMediaError(projectionError(entry), error))
     return () => {
       cancelled = true
     }
@@ -137,7 +148,8 @@ export default function ScreenVideo({ videoState }) {
       state.texture = null
       state.analyser = null
       stopSceneSound(state)
-      loadProjection(entry, wallMaterial.userData).then(resetVideo)
+      // (konnte das Video nicht geladen werden, gibt es nichts zurückzusetzen – gemeldet ist es schon)
+      loadProjection(entry, wallMaterial.userData).then(resetVideo, () => {})
     }
   }, [projection, wallMaterial, videoState])
 

@@ -76,6 +76,8 @@ export function loadProjection(entry, aspects) {
             texture.userData.entry = entry
             return texture
           })
+    // Scheitert das Laden, Eintrag wieder entfernen – beim nächsten Mal neuer Versuch
+    promise.catch(() => projectionCache.delete(entry.src))
     projectionCache.set(entry.src, promise)
   }
   return projectionCache.get(entry.src)

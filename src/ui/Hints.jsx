@@ -38,3 +38,13 @@ export function ImmersiveHint() {
     </p>
   )
 }
+
+// Ladefehler bei Bildern, Video und Ton – bleiben bis zum Abschnittswechsel stehen
+export function MediaErrors() {
+  const errors = useStore((s) => s.mediaErrors)
+  return errors.map((message) => (
+    <p className="sound-hint media-error" role="status" key={message}>
+      ⚠ {message}
+    </p>
+  ))
+}

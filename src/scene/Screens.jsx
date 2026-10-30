@@ -23,6 +23,7 @@ import { PULSE_COUNT, PULSE_PERIOD } from '../config/look.js'
 import { selectProjection, selectSection, useStore } from '../store/useStore.js'
 import { FRAME_ORDER } from './frameOrder.js'
 import { hueColorsFor } from './lib/hueColors.js'
+import { projectionError } from './lib/mediaNames.js'
 import { loadProjection } from './lib/projections.js'
 import { fade } from './lib/pulse.js'
 import { useModel } from './useModel.js'
@@ -51,15 +52,19 @@ export default function Screens() {
     const entry = sceneEntry(projection)
     if (!entry) return
     let cancelled = false
-    loadProjection(entry, wallMaterial.userData).then((texture) => {
-      if (cancelled) return
-      if (!texture.isVideoTexture) hueColorsFor(texture) // Hue Lights gibt es nur zu Bildern
-      screen.current.pending = texture
-    })
+    const { reportMediaError } = useStore.getState()
+    loadProjection(entry, wallMaterial.userData)
+      .then((texture) => {
+        if (cancelled) return
+        if (!texture.isVideoTexture) hueColorsFor(texture) // Hue Lights gibt es nur zu Bildern
+        screen.current.pending = texture
+      })
+      // Fehlschlag sichtbar machen; die Leinwand bleibt dann leer
+      .catch((error) => !cancelled && reportMediaError(projectionError(entry), error))
     // Bilder einer Abfolge nach dem Video (after) schon jetzt vorladen → später ohne Pause
     for (const step of entry.after ?? []) {
       const next = sceneEntry(step.scene)
-      if (next) loadProjection(next, wallMaterial.userData)
+      if (next) loadProjection(next, wallMaterial.userData).catch((error) => reportMediaError(projectionError(next), error))
     }
     return () => {
       cancelled = true

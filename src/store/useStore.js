@@ -32,7 +32,7 @@ export const useStore = create((set) => ({
     set((s) => {
       const sectionIndex = Math.min(sections.length - 1, Math.max(0, s.sectionIndex + direction))
       if (sectionIndex === s.sectionIndex) return {}
-      return { sectionIndex, videoSection: null, rumbling: false, sequence: null, sequenceView: EMPTY_VIEW }
+      return { sectionIndex, videoSection: null, rumbling: false, sequence: null, sequenceView: EMPTY_VIEW, mediaErrors: [] }
     }),
 
   // --- Im Raum stehen -----------------------------------------------------
@@ -112,6 +112,15 @@ export const useStore = create((set) => ({
   // Zeichenfläche neu auf (neuer WebGL-Kontext)
   sceneKey: 0,
   restartScene: () => set((s) => ({ sceneKey: s.sceneKey + 1, contextLost: false })),
+
+  // --- Ladefehler bei Bildern, Video und Ton ---------------------------------
+  // Meldungen für die Besucher (unter dem Modell, bis zum Abschnittswechsel); die
+  // technischen Details stehen zusätzlich in der Browser-Konsole.
+  mediaErrors: [],
+  reportMediaError: (message, error) => {
+    console.error(message, error)
+    set((s) => (s.mediaErrors.includes(message) ? {} : { mediaErrors: [...s.mediaErrors, message] }))
+  },
 
   // --- 3D-Szene: Werte, die mehrere Komponenten pro Bild brauchen --------------
   // (pro Bild geschrieben/gelesen mit getState/setState – kein Neuzeichnen)
