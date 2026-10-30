@@ -262,6 +262,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 8. **Highlights** und **Speakers**: teilen sich die Teile-Materialien. Hover/Klick hängt an Surround.
    *Erledigt.* `Speakers.jsx` umschließt das Modell, empfängt so Hover und Klicks und enthält Surround-Start, -Ablauf und -Abbruch. `Highlights.jsx` übernimmt das Leuchten und legt den Beginn des Pulsierens fest. Was beide und ModelView austauschen, steht als einfache Werte im Store: `surroundWeights` (`{ uuid: Anteil }`), `hoveredPart` (`uuid`), `rumble`, `viewSettled`. Es sind keine Three.js-Objekte. Reihenfolge pro Bild: video −5, camera −4, speakers −3, highlights −2, screens −1, Rest 0.
 9. **VideoAnalyzer** und **Plate**: brauchen Video und Screens.
+   *Erledigt.* `VideoAnalyzer.jsx` misst Bass und Bildruckeln und schreibt `rumble` in den Store, und zwar vor Kamera und Drehteller (`FRAME_ORDER.analyzer`), weil Raum und Kamera im selben Bild mitzittern. `Plate.jsx` lässt die Platte zittern und zeigt die Wellen. Gemeinsame Hilfsfunktion `shake()` in `scene/lib/shake.js` für Platte und Drehteller. Raum-Zittern und Kamera-Ruckeln ziehen mit Turntable/CameraRig um.
 10. **Turntable** und **CameraRig** zuletzt: Fast alle anderen hängen von Kamera und Drehung ab. Hier ist das Risiko am höchsten, also kommt es erst, wenn alles andere stabil ist.
 
 **Schritt 6 – Abläufe als Timelines**
