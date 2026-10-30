@@ -2,9 +2,10 @@
 // ScreenVideo.jsx – Wiedergabe des Videos auf den Leinwänden (taktile Wahrnehmung)
 //
 // Das Video selbst lädt und zeigt Screens wie ein Bild (zuerst als Standbild).
-// Hier: Abspielen/Anhalten per Button (Store), Zeitplan des laufenden Videos
-// (vibrateFrom → Vibration + Szenen-Sound, stopAt → anhalten), Ende melden und
-// beim Verlassen zurück aufs Standbild.
+// Hier: Abspielen/Anhalten per Button (Store), Wegmarken des laufenden Videos als
+// GSAP-Timeline auf der Uhr des Videos (timelines/videoSequence.js: vibrateFrom →
+// Vibration + Szenen-Sound, 2 s später Einflug, stopAt → anhalten), Ende melden
+// und beim Verlassen zurück aufs Standbild.
 //
 // Ein Klick ist nötig: Browser spielen Video mit Ton erst nach einer Nutzeraktion
 // (Play-Button). Beim ersten Abspielen wird der Ton über die Web Audio API
@@ -14,6 +15,7 @@
 // videoState (Ref, geteilt mit der Vibrationsmessung in ModelView):
 //   video, texture, analyser  laufendes Video, seine Textur und der Bass-Analyser
 //   sound, soundToken         Szenen-Sound (z.B. Raketenstart)
+//   cues                      Wegmarken-Timeline des Videos (Phase A)
 //   running                   Video läuft im Vibrations-Zeitfenster (pro Bild gesetzt)
 // =============================================================================
 
@@ -24,6 +26,7 @@ import { connectVideoAudio, playSoundClip, preloadSound } from '../spatialSound.
 import { selectProjection, selectVideoPlaying, useStore } from '../store/useStore.js'
 import { FRAME_ORDER } from './frameOrder.js'
 import { loadProjection } from './lib/projections.js'
+import { createVideoCues, syncVideoCues } from '../timelines/videoSequence.js'
 import { useModel } from './useModel.js'
 
 // Video auf das Standbild zurücksetzen (nach dem Ende oder beim Verlassen)
@@ -44,29 +47,6 @@ function playVideo(texture) {
     useStore.setState({ videoAtPoster: false, rumbling: false })
   }
   return texture.image.play()
-}
-
-// Zeitplan des laufenden Videos prüfen (pro Bild aufgerufen):
-//   ab vibrateFrom → Vibration an; beim ersten Mal onRumble melden (setzt rumbling im
-//                    Store → App startet den Einflug)
-//   ab stopAt      → Video anhalten und onStop melden (App: Rückflug); das nächste
-//                    Abspielen beginnt wieder am Anfang
-// Rückgabe: ob gerade vibriert werden soll.
-function videoTimeline(texture, onRumble, onStop) {
-  const { entry } = texture.userData
-  const video = texture.image
-  if (video.paused) return false
-  if (entry.stopAt !== undefined && video.currentTime >= entry.stopAt) {
-    video.pause()
-    useStore.getState().setVideoAtPoster(true)
-    onStop?.()
-    return false
-  }
-  const rumbling = video.currentTime >= (entry.vibrateFrom ?? entry.start ?? 0)
-  if (rumbling && !useStore.getState().rumbling) {
-    onRumble?.(true)
-  }
-  return rumbling
 }
 
 // Zusätzlichen Szenen-Sound (scenes.js: sound) starten – mit Beginn der Vibration.
@@ -93,9 +73,10 @@ export default function ScreenVideo({ videoState }) {
   const { wallMaterial } = useModel()
   const projection = useStore(selectProjection)
   const videoPlaying = useStore(selectVideoPlaying)
-  // Video zu Ende / Vibration hat begonnen – beides wird in den Store geschrieben
+  // Video zu Ende / Vibration hat begonnen / Einflug – wird in den Store geschrieben
   const videoEnded = useStore((s) => s.videoEnded)
   const setRumbling = useStore((s) => s.setRumbling)
+  const enterRoom = useStore((s) => s.enterRoom)
 
   // Video abspielen / anhalten (Button in der Bedienleiste)
   useEffect(() => {
@@ -108,6 +89,24 @@ export default function ScreenVideo({ videoState }) {
       const video = texture.image
       state.video = video
       state.texture = texture
+      // Wegmarken des Videos (einmal pro Video angelegt, beim Verlassen beendet)
+      state.cues ??= createVideoCues(entry, {
+        // Vibration beginnt (Rakete im Bild) → auch der Szenen-Sound (z.B. Raketenstart)
+        onRumble: () => {
+          setRumbling(true)
+          startSceneSound(state, entry)
+        },
+        // Nach FLY_IN_DELAY von außen zusehen: automatisch in den Raum fliegen
+        // (falls man nicht schon drin ist)
+        onFlyIn: () => enterRoom('cinematic'),
+        // stopAt: Video anhalten; das nächste Abspielen beginnt wieder am Anfang.
+        // videoEnded startet die Abfolge danach (Wüste → Winter) bzw. den Rückflug.
+        onStop: () => {
+          video.pause()
+          useStore.getState().setVideoAtPoster(true)
+          videoEnded()
+        },
+      })
       if (videoPlaying) {
         state.analyser = connectVideoAudio(video)
         if (entry.sound) preloadSound(entry.sound.src) // startet später ohne Verzögerung
@@ -124,7 +123,7 @@ export default function ScreenVideo({ videoState }) {
     return () => {
       cancelled = true
     }
-  }, [projection, videoPlaying, wallMaterial, videoEnded, videoState])
+  }, [projection, videoPlaying, wallMaterial, videoEnded, setRumbling, enterRoom, videoState])
 
   // Szene/Abschnitt verlassen → Video anhalten und auf das Standbild zurücksetzen
   useEffect(() => {
@@ -132,6 +131,8 @@ export default function ScreenVideo({ videoState }) {
     if (entry?.type !== 'video') return
     const state = videoState.current
     return () => {
+      state.cues?.kill() // laufende Wegmarken abbrechen (z.B. Einflug kommt nicht mehr)
+      state.cues = null
       state.video = null
       state.texture = null
       state.analyser = null
@@ -140,16 +141,19 @@ export default function ScreenVideo({ videoState }) {
     }
   }, [projection, wallMaterial, videoState])
 
-  // Pro Bild, vor der Vibrationsmessung (siehe frameOrder.js): Zeitplan prüfen.
-  // Vibriert wird nur im Zeitfenster vibrateFrom … stopAt. Beginnt die Vibration,
-  // startet auch der Szenen-Sound (z.B. Raketenstart).
+  // Pro Bild, vor der Vibrationsmessung (siehe frameOrder.js): Wegmarken auf die
+  // Videozeit stellen. Vibriert wird nur im Zeitfenster vibrateFrom … stopAt
+  // (bei stopAt hält onStop das Video an).
   useFrame(() => {
     const vid = videoState.current
-    const onRumble = (active) => {
-      setRumbling(active)
-      if (active) startSceneSound(vid, vid.texture.userData.entry)
+    const video = vid.texture?.image
+    if (!video || video.paused || !vid.cues) {
+      vid.running = false
+      return
     }
-    vid.running = vid.texture ? videoTimeline(vid.texture, onRumble, videoEnded) : false
+    syncVideoCues(vid.cues, video.currentTime)
+    const { entry } = vid.texture.userData
+    vid.running = !video.paused && video.currentTime >= (entry.vibrateFrom ?? entry.start ?? 0)
   }, FRAME_ORDER.video)
 
   return null

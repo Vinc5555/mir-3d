@@ -272,6 +272,13 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 3. Surround-Start/-Abbruch.
 4. `useSectionTimelines` mit `gsap.context` für sauberes Abbrechen.
 
+*Stand:* Punkt 1 und 2 sind erledigt, Punkt 3 und 4 sind offen bzw. anders gelöst:
+- **Eine Uhr:** `timelines/TimelineClock.jsx` stellt GSAP von der Uhr der 3D-Szene weiter, als Erstes in jedem Bild (`FRAME_ORDER.timelines`). Ist der Tab im Hintergrund, stehen auch die Abläufe still.
+- **Kameraflug:** `timelines/cameraFlight.js`, ein Tween auf k (linear, `FLY_DURATION` × verbleibender Weg). Die smootherstep-Kurve rechnet weiterhin CameraRig. Der Flug startet direkt bei der Store-Änderung (`subscribe`), nicht erst nach dem Neuzeichnen.
+- **Video-Abfolge:** `timelines/videoSequence.js`. Phase A ist eine angehaltene Timeline, die ScreenVideo jedes Bild auf `video.currentTime` stellt, mit den Wegmarken vibrateFrom (Vibration und Sound), vibrateFrom + 2 s (Einflug) und stopAt (anhalten). Beim Zurückspulen werden Wegmarken nicht ausgelöst. Phase B (Wüste → Winter → Rückflug) startet `useSequenceTimeline` in App, sobald der Store eine Abfolge meldet.
+- **Abbrechen beim Abschnittswechsel** geht ohne `gsap.context`: `stepSection` setzt Video und Abfolge im Store zurück. Daraufhin beenden die Timelines sich selbst, Phase B per Effekt-Aufräumen, Phase A beim Verlassen der Video-Szene.
+- **Surround** läuft weiter auf der Uhr des AudioContext (Start/Abbruch in Speakers). Er war nicht Teil dieses Auftrags.
+
 **Risikoarm halten:**
 - Jede Komponente wird **1:1 übertragen**: gleiche Konstanten, gleiche Formeln, gleiche Reihenfolge innerhalb eines Bildes, wo das wichtig ist (z. B. erst Vibration messen, dann Kamera zittern).
 - Wenn die Aufteilung auf mehrere `useFrame` die Reihenfolge ändern würde, wird sie über die **Priorität** von `useFrame` festgelegt, nicht dem Zufall überlassen.
@@ -321,6 +328,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 - **Ursache:** Der Store merkt sich, in welchem Abschnitt das Video gestartet wurde (`videoSection`). Beim Verlassen gilt es als gestoppt, bei der Rückkehr passt die Abschnitts-id wieder.
 - **Seit wann:** schon auf `master` vor Schritt 4 (geprüft am 30.10.2026 im Vergleich), also kein Fehler aus dem Umbau.
 - **Plan:** Das in Schritt 6 geplante gemeinsame Zurücksetzen beim Abschnittswechsel (`goToSection`) würde das beheben, ändert damit aber das Verhalten. Vorher fragen.
+- **Behoben in Schritt 6:** Mit dem gewünschten sauberen Abbrechen beim Verlassen eines Abschnitts setzt `stepSection` das Video zurück. Bei der Rückkehr steht es wieder auf dem Standbild.
 
 ### Rückwand in Chrome zu dunkel (Geruchsausgabe)
 

@@ -26,8 +26,14 @@ export const useStore = create((set) => ({
   // Nummer des aktiven Abschnitts (0 = Startseite), siehe sections.js
   sectionIndex: 0,
   // Einen Abschnitt vor (1) oder zurück (-1), begrenzt auf den ersten/letzten
+  // Beim Wechsel wird alles Abschnittsbezogene zurückgesetzt: laufendes Video und
+  // Abfolge danach brechen ab (ihre Timelines enden, sobald die Werte hier weg sind).
   stepSection: (direction) =>
-    set((s) => ({ sectionIndex: Math.min(sections.length - 1, Math.max(0, s.sectionIndex + direction)) })),
+    set((s) => {
+      const sectionIndex = Math.min(sections.length - 1, Math.max(0, s.sectionIndex + direction))
+      if (sectionIndex === s.sectionIndex) return {}
+      return { sectionIndex, videoSection: null, rumbling: false, sequence: null, sequenceView: EMPTY_VIEW }
+    }),
 
   // --- Im Raum stehen -----------------------------------------------------
   // Infobox/Titel verschwinden, Kamera auf Augenhöhe, Esc beendet.
@@ -75,7 +81,7 @@ export const useStore = create((set) => ({
           videoSection: null,
           rumbling: false,
           sequenceView: EMPTY_VIEW,
-          sequence: { section: selectSection(s).id, steps: after, step: 0 },
+          sequence: { section: selectSection(s).id, steps: after },
           immersiveMode: cinematic ? 'free' : s.immersiveMode,
         }
       }
@@ -83,22 +89,17 @@ export const useStore = create((set) => ({
     }),
 
   // --- Abfolge nach einem Video (scenes.js: after), z.B. Wüste → Winter ----
-  //   sequence     = { section, steps, step } – in welchem Abschnitt, welcher Schritt
+  //   sequence     = { section, steps } – in welchem Abschnitt, welche Schritte
   //   sequenceView = was gerade sichtbar ist: Bild, Raumgefühl, Temperatur. Wird pro
   //                  Schritt zeitversetzt gesetzt (sceneDelay, climateDelay, …).
-  // Wechselt man den Abschnitt, gilt die Abfolge dort nicht (siehe selectInSequence).
-  // Den zeitlichen Ablauf steuert vorerst ein Effekt in App.jsx (später eine Timeline).
+  // Wechselt man den Abschnitt, wird sie abgebrochen (stepSection).
+  // Den zeitlichen Ablauf steuert eine GSAP-Timeline (timelines/useSequenceTimeline.js).
   sequence: null,
   sequenceView: EMPTY_VIEW,
   // Teil der Anzeige ändern, z.B. { climate: 'warm' }
   showInSequence: (change) => set((s) => ({ sequenceView: { ...s.sequenceView, ...change } })),
-  // Nächster Schritt – nach dem letzten ist alles vorbei und die Kamera fliegt aus dem Raum
-  nextSequenceStep: () =>
-    set((s) =>
-      s.sequence.step + 1 < s.sequence.steps.length
-        ? { sequence: { ...s.sequence, step: s.sequence.step + 1 } }
-        : { sequence: null, sequenceView: EMPTY_VIEW, immersiveMode: null },
-    ),
+  // Ende der Abfolge – alles vorbei, die Kamera fliegt aus dem Raum
+  endSequence: () => set({ sequence: null, sequenceView: EMPTY_VIEW, immersiveMode: null }),
 
   // --- 3D-Szene: Werte, die mehrere Komponenten pro Bild brauchen --------------
   // (pro Bild geschrieben/gelesen mit getState/setState – kein Neuzeichnen)

@@ -8,10 +8,10 @@
 // Die einzelnen Teile der Oberfläche liegen in src/ui/, die 3D-Szene in ModelView.
 // =============================================================================
 
-import { useEffect } from 'react'
 import './App.css'
 import ModelView from './ModelView.jsx'
-import { selectSection, selectTemperature, selectVideoPlaying, useStore } from './store/useStore.js'
+import { selectSection, selectTemperature, useStore } from './store/useStore.js'
+import { useSequenceTimeline } from './timelines/useSequenceTimeline.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 import BrandTitle from './ui/BrandTitle.jsx'
 import { ImmersiveHint, SoundHints } from './ui/Hints.jsx'
@@ -21,11 +21,6 @@ import ScrollHint from './ui/ScrollHint.jsx'
 import SectionContent from './ui/SectionContent.jsx'
 import Thermometer from './ui/Thermometer.jsx'
 
-// Video in "taktile Wahrnehmung": so lange (ms) sieht man nach Beginn der Vibration
-// (Rakete im Bild, vibrateFrom in scenes.js) von außen die Platte wackeln,
-// bevor die Kamera in den Raum fliegt
-const VIDEO_FLY_IN_DELAY = 2000
-
 // -----------------------------------------------------------------------------
 // Hauptkomponente – wird in main.jsx in die Seite eingehängt.
 // -----------------------------------------------------------------------------
@@ -33,7 +28,6 @@ export default function App() {
   // Im Raum stehen ('free' / 'cinematic' / null, siehe Store) – Infobox/Titel verschwinden.
   // Betreten und Verlassen (Esc) erledigt ModelView direkt im Store.
   const immersive = useStore((s) => s.immersiveMode !== null)
-  const enterRoom = useStore((s) => s.enterRoom)
 
   // Der Hook kümmert sich um Mausrad, Pfeiltasten und Wischen und ändert den
   // Abschnitts-Index im Store. Im Raum ist die Navigation gesperrt
@@ -43,39 +37,11 @@ export default function App() {
   // Das Daten-Objekt des aktiven Abschnitts aus sections.js
   const section = useStore(selectSection)
 
-  // Abfolge nach einem Video (z.B. Wüste → Winter) und Video-Zustand stehen im Store.
-  const sequence = useStore((s) => s.sequence)
+  // Abfolge nach dem Video (z.B. Wüste → Winter) als GSAP-Timeline – startet, wenn das
+  // Video endet, und bricht beim Abschnittswechsel ab (timelines/useSequenceTimeline.js).
+  // Den Einflug beim Video steuert die Wegmarken-Timeline des Videos (ScreenVideo).
+  useSequenceTimeline()
   const temperature = useStore(selectTemperature)
-  const videoPlaying = useStore(selectVideoPlaying)
-  // Vibration hat begonnen (ModelView setzt true bei vibrateFrom, false beim Neustart)
-  const rumbling = useStore((s) => s.rumbling)
-  const showInSequence = useStore((s) => s.showInSequence)
-  const nextSequenceStep = useStore((s) => s.nextSequenceStep)
-
-  // Abfolge abspielen: Pro Schritt werden Bild, Raumgefühl und Temperatur jeweils
-  // nach ihrer Verzögerung gesetzt; nach der Dauer des Schritts geht es zum nächsten.
-  // Nach dem letzten ist alles vorbei und die Kamera fliegt aus dem Raum (nextSequenceStep).
-  // Vorläufig hier mit setTimeout – wird in Schritt 6 zur GSAP-Timeline.
-  useEffect(() => {
-    if (!sequence) return
-    const step = sequence.steps[sequence.step]
-    const later = (seconds, change) => setTimeout(() => showInSequence(change), (seconds ?? 0) * 1000)
-    const timers = []
-    if (step.scene) timers.push(later(step.sceneDelay, { scene: step.scene }))
-    if (step.climate) timers.push(later(step.climateDelay, { climate: step.climate }))
-    if (step.temperature !== undefined) timers.push(later(step.temperatureDelay, { temperature: step.temperature }))
-    timers.push(setTimeout(nextSequenceStep, step.duration * 1000))
-    return () => timers.forEach(clearTimeout)
-  }, [sequence, showInSequence, nextSequenceStep])
-
-  // Ablauf: Sobald die Platte vibriert, VIDEO_FLY_IN_DELAY ms von außen zusehen,
-  // dann automatisch in den Raum fliegen (falls man nicht schon drin ist).
-  // Der Timer wird abgebrochen, wenn das Video vorher gestoppt wird.
-  useEffect(() => {
-    if (!videoPlaying || !rumbling) return
-    const timer = setTimeout(() => enterRoom('cinematic'), VIDEO_FLY_IN_DELAY)
-    return () => clearTimeout(timer)
-  }, [videoPlaying, rumbling, enterRoom])
 
   return (
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
