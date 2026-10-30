@@ -189,3 +189,20 @@ describe('bestShift – Verschiebung zwischen zwei Videobildern erkennen', () =>
     })
   }
 })
+
+describe('outerPoints – nur die äußere Hülle für fitCamera', () => {
+  it('liefert für alle Ansichten und Seitenverhältnisse exakt dieselbe Kamera', async () => {
+    const { outerPoints } = await import('../../src/scene/lib/fitCamera.js')
+    const hull = outerPoints(modelData.points)
+    expect(hull.length).toBeLessThan(modelData.points.length / 100)
+    for (const view of Object.values(VIEWS)) {
+      for (const aspect of [0.6, 1, 1.6, 2.2]) {
+        const all = new PerspectiveCamera()
+        const outer = new PerspectiveCamera()
+        fitCamera(all, aspect, modelData.points, view.elevation, view.zoom)
+        fitCamera(outer, aspect, hull, view.elevation, view.zoom)
+        expect(outer.position.distanceTo(all.position)).toBeLessThan(1e-9)
+      }
+    }
+  })
+})

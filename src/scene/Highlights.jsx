@@ -53,7 +53,11 @@ export default function Highlights() {
     const weights = store.surroundWeights
     const boost = store.rumble
 
-    const maxWeight = weights ? Math.max(...Object.values(weights)) : 1
+    let maxWeight = 1
+    if (weights) {
+      maxWeight = -Infinity
+      for (const key in weights) maxWeight = Math.max(maxWeight, weights[key])
+    }
     for (const [mesh, part] of parts) {
       const active = part.group === highlight
       const share = active && weights ? (weights[mesh.uuid] ?? 0) / maxWeight : 0 // Anteil 0…1

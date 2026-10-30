@@ -4,7 +4,7 @@
 // Liefert die gemeinsame Datenbasis der 3D-Szene:
 //   model        Kopie des Modells (frei verschiebbar), offset = Verschiebung auf die Drehachse
 //   center       Mitte des Modells (Drehachse)
-//   points       alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera
+//   points       äußere Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera
 //   parts        markierbare Teile (HIGHLIGHT_GROUPS): Mesh → { group, material, … }
 //   room         Raum-Objekt (Wände, Boden, Decke), wallMaterial = Material der Wände
 //   roomBox      Ausdehnung des Raums, roomCenter = seine Mitte (Modell-Koordinaten)
@@ -21,6 +21,7 @@ import { useGLTF } from '@react-three/drei'
 import { Box3, DoubleSide, Vector3 } from 'three'
 import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH } from '../config/model.js'
 import { EYE_HEIGHT } from '../config/views.js'
+import { outerPoints } from './lib/fitCamera.js'
 import { splitWalls } from './lib/wallMapping.js'
 
 const prepared = new WeakMap() // gltf.scene → aufbereitete Daten
@@ -97,7 +98,7 @@ function prepareModel(scene) {
     model,
     center,
     offset: model.position.clone().sub(center),
-    points,
+    points: outerPoints(points), // nur die äußere Hülle – gleiche Kamera, viel weniger Rechnen
     parts,
     room,
     wallMaterial,

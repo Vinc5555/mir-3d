@@ -68,6 +68,8 @@ export default function Speakers({ turntable, children }) {
   const setSurroundStatus = useStore((s) => s.setSurroundStatus)
   const pingSpeaker = useStore((s) => s.pingSpeaker)
   const surroundState = useRef({ status: 'idle', token: 0, handle: null, speakers: null })
+  // Anteile der spielenden Boxen { uuid: 0…1 } – ein Objekt, das jedes Bild neu befüllt wird
+  const weights = useRef({})
 
   // Abschnitt gewechselt → Hover zurücksetzen
   useEffect(() => {
@@ -101,18 +103,19 @@ export default function Speakers({ turntable, children }) {
     if (surr.status === 'waiting' && store.viewSettled) {
       startSurround(surr, parts, camera, setSurroundStatus)
     }
-    let weights = null
+    let current = null
     if (surr.status === 'playing') {
       const progress = surr.handle.progress()
       if (progress >= 1) {
         surr.status = 'done'
         setSurroundStatus('done')
       } else {
-        weights = {}
-        for (const [mesh, share] of surroundWeights(surr.speakers, progress)) weights[mesh.uuid] = share
+        current = weights.current
+        for (const key in current) delete current[key]
+        for (const [mesh, share] of surroundWeights(surr.speakers, progress)) current[mesh.uuid] = share
       }
     }
-    if (weights !== null || store.surroundWeights !== null) useStore.setState({ surroundWeights: weights })
+    if (store.surroundWeights !== current) useStore.setState({ surroundWeights: current })
   }, FRAME_ORDER.speakers)
 
   // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft

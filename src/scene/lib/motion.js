@@ -31,8 +31,14 @@ export function measureMotion(probe, video) {
   }
   probe.context.drawImage(video, 0, 0, width, height)
   const data = probe.context.getImageData(0, 0, width, height).data
-  const rows = new Float32Array(height)
-  const cols = new Float32Array(width)
+  // Zwei Profil-Puffer abwechselnd nutzen (aktuelles und voriges Bild) statt pro
+  // Videobild neue anzulegen
+  if (!probe.spare || probe.spare.rows.length !== height) {
+    probe.spare = { rows: new Float32Array(height), cols: new Float32Array(width) }
+  }
+  const { rows, cols } = probe.spare
+  rows.fill(0)
+  cols.fill(0)
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const k = (y * width + x) * 4
@@ -49,6 +55,7 @@ export function measureMotion(probe, video) {
     const jitter = Math.hypot(dx - probe.panX, dy - probe.panY)
     probe.value = MathUtils.clamp(jitter / MOTION_FULL, 0, 1)
   }
+  probe.spare = probe.rows ? { rows: probe.rows, cols: probe.cols } : null // voriges Bild wird zum Puffer
   probe.rows = rows
   probe.cols = cols
   return probe.value ?? 0
