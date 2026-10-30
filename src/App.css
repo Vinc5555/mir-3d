@@ -422,6 +422,38 @@
   }
 }
 
+/* ---------- Ladeanzeige der 3D-Ansicht (über dem Modellbereich) ---------- */
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+.loading p {
+  margin: 0;
+}
+.loading-bar {
+  width: min(16rem, 60%);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--orange-soft);
+  overflow: hidden;
+}
+.loading-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--orange);
+  transition: width 0.2s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage-title,
   .stage-content,

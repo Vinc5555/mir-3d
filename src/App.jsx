@@ -9,17 +9,23 @@
 // =============================================================================
 
 import './App.css'
-import ModelView from './ModelView.jsx'
+import { lazy, Suspense } from 'react'
 import { selectSection, selectTemperature, useStore } from './store/useStore.js'
 import { useSequenceTimeline } from './timelines/useSequenceTimeline.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 import BrandTitle from './ui/BrandTitle.jsx'
 import { ImmersiveHint, SoundHints } from './ui/Hints.jsx'
+import LoadingIndicator from './ui/LoadingIndicator.jsx'
 import ProgressBar from './ui/ProgressBar.jsx'
 import SceneControls from './ui/SceneControls.jsx'
 import ScrollHint from './ui/ScrollHint.jsx'
 import SectionContent from './ui/SectionContent.jsx'
 import Thermometer from './ui/Thermometer.jsx'
+
+// Die 3D-Ansicht (Three.js, React Three Fiber – der größte Teil des Programms)
+// wird erst nachgeladen: So erscheinen Titel, Texte und Navigation sofort, und
+// die Ladeanzeige läuft, während der 3D-Teil und das Modell geladen werden.
+const ModelView = lazy(() => import('./ModelView.jsx'))
 
 // -----------------------------------------------------------------------------
 // Hauptkomponente – wird in main.jsx in die Seite eingehängt.
@@ -55,7 +61,10 @@ export default function App() {
           Keine Props: ModelView liest Abschnitt, Szene, Video, Hue Lights usw. direkt
           aus dem Store und schreibt dorthin zurück (Im-Raum-Modus, Surround-Status, Video-Ende). */}
       <div className="model-area">
-        <ModelView />
+        <Suspense fallback={null}>
+          <ModelView />
+        </Suspense>
+        <LoadingIndicator />
 
         {/* Thermometer während der Abfolge (erscheint mit dem ersten Temperaturwert) */}
         {temperature !== null && <Thermometer level={temperature} />}

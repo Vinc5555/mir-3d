@@ -17,8 +17,10 @@
 // genau einmal aufbereitet und das Ergebnis wiederverwendet.
 // =============================================================================
 
-import { useGLTF } from '@react-three/drei'
+import { useLoader } from '@react-three/fiber'
 import { Box3, DoubleSide, Vector3 } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { useStore } from '../store/useStore.js'
 import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH } from '../config/model.js'
 import { EYE_HEIGHT } from '../config/views.js'
 import { outerPoints } from './lib/fitCamera.js'
@@ -26,10 +28,17 @@ import { splitWalls } from './lib/wallMapping.js'
 
 const prepared = new WeakMap() // gltf.scene → aufbereitete Daten
 
+// Ladefortschritt der Modelldatei (0…1) in den Store – für die Ladeanzeige
+function reportProgress(event) {
+  if (event.total > 0) useStore.setState({ loadProgress: event.loaded / event.total })
+}
+
 export function useModel() {
-  // useGLTF lädt die .glb-Datei und liefert u.a. die "scene" (alle Objekte des
-  // Modells). Das Ergebnis wird zwischengespeichert.
-  const { scene } = useGLTF(MODEL_PATH)
+  // useLoader lädt die .glb-Datei (einmal, danach zwischengespeichert) und liefert
+  // u.a. die "scene" (alle Objekte des Modells). Solange geladen wird, "wartet" die
+  // 3D-Szene (Suspense); der Fortschritt in Bytes geht an die Ladeanzeige.
+  // Scheitert das Laden, landet der Fehler bei der Error Boundary um die 3D-Ansicht.
+  const { scene } = useLoader(GLTFLoader, MODEL_PATH, undefined, reportProgress)
   if (!prepared.has(scene)) prepared.set(scene, prepareModel(scene))
   return prepared.get(scene)
 }
@@ -109,7 +118,3 @@ function prepareModel(scene) {
     plateRest,
   }
 }
-
-// Startet das Laden der Modell-Datei schon beim Import dieser Datei –
-// so ist das Modell schneller sichtbar.
-useGLTF.preload(MODEL_PATH)

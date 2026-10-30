@@ -101,6 +101,11 @@ export const useStore = create((set) => ({
   // Ende der Abfolge – alles vorbei, die Kamera fliegt aus dem Raum
   endSequence: () => set({ sequence: null, sequenceView: EMPTY_VIEW, immersiveMode: null }),
 
+  // --- Laden der 3D-Ansicht ---------------------------------------------------
+  // Fortschritt der Modelldatei 0…1 (useModel) und ob die Szene steht (ModelView)
+  loadProgress: 0,
+  sceneReady: false,
+
   // --- 3D-Szene: Werte, die mehrere Komponenten pro Bild brauchen --------------
   // (pro Bild geschrieben/gelesen mit getState/setState – kein Neuzeichnen)
   // Zeitpunkt (Uhr der 3D-Szene, Sekunden), ab dem die Hervorhebung des Abschnitts

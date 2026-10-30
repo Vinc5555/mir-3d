@@ -11,9 +11,10 @@
 // Aufbau und Begründungen: ARCHITECTURE.md.
 // =============================================================================
 
-import { Suspense, useRef } from 'react'
+import { Suspense, useLayoutEffect, useRef } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { BASE_FOV } from './config/views.js'
+import { useStore } from './store/useStore.js'
 import TimelineClock from './timelines/TimelineClock.jsx'
 import { useModel } from './scene/useModel.js'
 import Turntable from './scene/Turntable.jsx'
@@ -39,6 +40,12 @@ function MIR() {
   // Laufendes Video: <video>-Element, Bass-Analyser, Szenen-Sound und aktuelle
   // Vibrationsstärke – geteilt von ScreenVideo (Wiedergabe) und VideoAnalyzer (Messung)
   const videoState = useRef({ video: null, analyser: null, level: 0 })
+
+  // Modell geladen, Szene steht → Ladeanzeige ausblenden
+  useLayoutEffect(() => {
+    useStore.setState({ sceneReady: true })
+    return () => useStore.setState({ sceneReady: false })
+  }, [])
 
   // <primitive> hängt ein fertiges Three.js-Objekt in die Szene. Der Drehteller dreht
   // sich, das Modell darin ist auf die Drehachse zentriert. Speakers umschließt das
