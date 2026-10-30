@@ -100,6 +100,14 @@ export const useStore = create((set) => ({
         : { sequence: null, sequenceView: EMPTY_VIEW, immersiveMode: null },
     ),
 
+  // --- 3D-Szene: Werte, die mehrere Komponenten pro Bild brauchen --------------
+  // (pro Bild geschrieben/gelesen mit getState/setState – kein Neuzeichnen)
+  // Zeitpunkt (Uhr der 3D-Szene, Sekunden), ab dem die Hervorhebung des Abschnitts
+  // pulsiert; null = noch nicht begonnen. Bilder blenden erst nach dem Pulsieren ein.
+  highlightStartedAt: null,
+  // Sichtbarkeit des Bildes auf den Leinwänden 0…1 (Screens) – die Hue Lights blenden mit
+  imageShow: 0,
+
   // --- Szenen -------------------------------------------------------------
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts.
   // Wird beim Abschnittswechsel bewusst nicht zurückgesetzt (wie bisher);

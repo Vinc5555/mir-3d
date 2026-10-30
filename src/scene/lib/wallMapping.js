@@ -39,7 +39,6 @@ export function splitWalls(mesh) {
   // Seitenverhältnisse: aspect = 3 Wände zusammen, wallAspect = eine Wand
   Object.assign(wallMaterial.userData, mapWallUVs(geometry))
   wallMaterial.userData.geometry = geometry // für Video-Layouts, die eigene UVs brauchen
-  wallMaterial.userData.show = 0 // Sichtbarkeit des Bildes 0…1
   mesh.geometry = geometry
   mesh.material = [mesh.material, wallMaterial]
   return wallMaterial

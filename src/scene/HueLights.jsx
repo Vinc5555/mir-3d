@@ -113,7 +113,7 @@ export default function HueLights() {
     return () => room.remove(hue.glow)
   }, [room, hue])
 
-  // Pro Bild (nach ModelView, das die Bilder auf den Wänden tauscht):
+  // Pro Bild (nach Screens, das die Bilder auf den Wänden tauscht, siehe frameOrder.js):
   //  - neues Bild auf den Wänden → dessen Farben übernehmen (nur Bilder, nicht Videos)
   //  - weich ein-/ausblenden (nur wenn schon Farben berechnet sind), zusätzlich mit der
   //    Sichtbarkeit des Bildes multipliziert → beim Szenenwechsel blendet das Licht mit
@@ -130,8 +130,7 @@ export default function HueLights() {
     const store = useStore.getState()
     const on = selectHueLights(store) && Boolean(selectProjection(store))
     s.level = fade(s.level, on && s.hasColors, HUE_FADE, delta)
-    // Sichtbarkeit des Bildes steht vorerst noch am Wand-Material (zieht mit Screens um)
-    hue.glow.material.opacity = s.level * (wallMaterial.userData.show ?? 0)
+    hue.glow.material.opacity = s.level * store.imageShow // Sichtbarkeit des Bildes (Screens)
     hue.glow.visible = hue.glow.material.opacity > 0.005
   })
 

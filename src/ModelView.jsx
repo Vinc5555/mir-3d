@@ -17,29 +17,28 @@ import {
   Mesh,
   RingGeometry,
   MeshBasicMaterial,
-  SRGBColorSpace,
-  TextureLoader,
   Vector3,
-  VideoTexture,
 } from 'three'
 import { sceneEntry } from './config/scenes.js'
 import { WALL_MATERIAL } from './config/model.js'
-import { HIGHLIGHT_COLOR, HOVER_COLOR, PULSE_COUNT, PULSE_PERIOD } from './config/look.js'
+import { HIGHLIGHT_COLOR, HOVER_COLOR } from './config/look.js'
 import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
 import { EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, ROTATION_SPEED, VIEWS, BASE_FOV } from './config/views.js'
 import { useModel } from './scene/useModel.js'
 import WalkInOrb from './scene/WalkInOrb.jsx'
+import Walls from './scene/Walls.jsx'
+import Screens from './scene/Screens.jsx'
+import { FRAME_ORDER } from './scene/frameOrder.js'
+import { loadProjection } from './scene/lib/projections.js'
 import HueLights from './scene/HueLights.jsx'
 import Climate from './scene/Climate.jsx'
 import ScentCloud from './scene/effects/ScentCloud.jsx'
 import SoundWaves from './scene/effects/SoundWaves.jsx'
 import { fitCamera } from './scene/lib/fitCamera.js'
-import { hueColorsFor } from './scene/lib/hueColors.js'
 import { soundDirection } from './scene/lib/listener.js'
 import { measureMotion } from './scene/lib/motion.js'
 import { pulseLevel } from './scene/lib/pulse.js'
 import { directionalSpeakers, surroundWeights } from './scene/lib/surround.js'
-import { cropToAspect, mapCenterVideoUVs } from './scene/lib/wallMapping.js'
 import { selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
 import {
   audioAllowed,
@@ -57,13 +56,6 @@ import {
 // senkrechte Achse und Ruheposition des Drehtellers
 const UP = new Vector3(0, 1, 0)
 const ORIGIN = new Vector3() // Ruheposition des Drehtellers
-
-// ---------- Bilder auf den Leinwänden ----------
-// (Raumlicht und Farb-Overlay Wärme/Kälte: scene/Climate.jsx, Hue Lights: scene/HueLights.jsx)
-const IMAGE_FADE_IN = 1.5 // wie schnell Bilder auf den Leinwänden einblenden (kleiner = langsamer)
-
-// ---------- Halbdurchlässige Wände ----------
-const WALL_OPACITY = 0.25 // Deckkraft der Wände, wenn sie durchlässig sind (0 = unsichtbar)
 
 // ---------- Video mit vibrierender Bodenplatte (taktile Wahrnehmung) ----------
 // Automatische Basserkennung: Die Tonspur wird live ausgewertet (tiefe Frequenzen
@@ -87,57 +79,6 @@ const RIPPLE_GROWTH = 1.7 // Endgröße relativ zur Platte (1.7 = 70 % größer)
 const BLACK = new Color('black')
 // Surround-Einspielung (Ablauf: scene/lib/surround.js)
 const FOCUS_DIM = 0.25 // Leuchtstärke gerade nicht spielender Lautsprecher (spielende = 1)
-
-// Video als Textur vorbereiten: <video>-Element erzeugen, ggf. an den Startzeitpunkt
-// springen und warten, bis das erste Bild da ist (wird dann auf den Wänden gezeigt).
-function loadVideo(entry, aspects) {
-  return new Promise((resolve, reject) => {
-    const video = document.createElement('video')
-    video.src = entry.src
-    video.playsInline = true // auf Handys nicht ins Vollbild springen
-    video.preload = 'auto'
-    video.addEventListener('error', () => reject(video.error), { once: true })
-
-    const finish = () => {
-      const texture = new VideoTexture(video) // aktualisiert sich beim Abspielen selbst
-      texture.colorSpace = SRGBColorSpace
-      const videoAspect = video.videoWidth / video.videoHeight
-      if (entry.layout === 'perWall') {
-        texture.channel = 1 // uv1: ganzes Video auf jeder Wand
-        cropToAspect(texture, videoAspect, aspects.wallAspect)
-      } else if (entry.layout === 'center') {
-        texture.channel = 2 // uv2: Video auf der Rückwand, Ränder auf den Seitenwänden
-        mapCenterVideoUVs(aspects.geometry, videoAspect, aspects.wallAspect)
-      } else {
-        cropToAspect(texture, videoAspect, aspects.aspect) // als Panorama über alle Wände
-      }
-      texture.userData.entry = entry
-      useStore.getState().setVideoAtPoster(true) // steht auf dem Standbild (nicht mitten im Video)
-      // Wichtig: Eine Video-Textur aktualisiert sich von selbst nur, während das Video
-      // läuft. Bei einem pausierten Video (Standbild, Zurückspulen) muss das neue Bild
-      // ausdrücklich hochgeladen werden – sonst bleiben die Wände schwarz.
-      texture.needsUpdate = true
-      video.addEventListener('seeked', () => (texture.needsUpdate = true))
-      resolve(texture)
-    }
-
-    // Erst wenn ein Bild da ist, die Textur anlegen. Standbild (poster) bzw. Start > 0:
-    // zuerst dorthin springen ("seeked"), sonst reicht das erste Bild ("loadeddata").
-    const first = entry.poster ?? entry.start ?? 0
-    if (first > 0) {
-      video.addEventListener(
-        'loadedmetadata',
-        () => {
-          video.addEventListener('seeked', finish, { once: true })
-          video.currentTime = first
-        },
-        { once: true },
-      )
-    } else {
-      video.addEventListener('loadeddata', finish, { once: true })
-    }
-  })
-}
 
 // Video auf das Standbild zurücksetzen (nach dem Ende oder beim Verlassen)
 function resetVideo(texture) {
@@ -252,26 +193,6 @@ function jitterCamera(camera, amount) {
   camera.rotateY((Math.random() - 0.5) * 2 * amount)
 }
 
-// Bild oder Video laden (einmal pro Datei, danach aus dem Zwischenspeicher).
-// Panoramabilder füllen den Streifen über alle 3 Wände ohne Verzerrung.
-const projectionCache = new Map()
-function loadProjection(entry, aspects) {
-  if (!projectionCache.has(entry.src)) {
-    const promise =
-      entry.type === 'video'
-        ? loadVideo(entry, aspects)
-        : new TextureLoader().loadAsync(entry.src).then((texture) => {
-            texture.colorSpace = SRGBColorSpace // Farben wie im Original
-            texture.anisotropy = 8 // schärfer bei schrägem Blick auf die Seitenwände
-            cropToAspect(texture, texture.image.width / texture.image.height, aspects.aspect)
-            texture.userData.entry = entry
-            return texture
-          })
-    projectionCache.set(entry.src, promise)
-  }
-  return projectionCache.get(entry.src)
-}
-
 // Vibrationsstärke: Solange das Video läuft, mindestens VIDEO_BASE_SHAKE (Dauer-
 // vibration); Basspegel (über BASS_THRESHOLD) und Ruckeln im Videobild (motion)
 // verstärken – der stärkste Wert gewinnt. Ohne Video: Ruhe.
@@ -343,56 +264,6 @@ function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights, 
       m.needsUpdate = true // Shader muss neu erstellt werden
     }
   }
-}
-
-// Wände weich ein-/ausblenden. Solange sie durchlässig sind, schreiben sie nicht
-// in den Tiefenpuffer (depthWrite) – sonst würden sie Teile dahinter verdecken.
-// Panoramabild (showImage) weich überblenden: Es wird als Eigenleuchten
-// (emissiveMap) dargestellt – wie eine Projektion, unabhängig vom Licht.
-// Grundfarbe → schwarz, damit nur das Bild zu sehen ist; toneMapped = false für
-// unverfälschte Farben (nur solange das Bild sichtbar ist).
-// Szenenwechsel: Ein neu geladenes Bild wartet (pending), bis das alte ausgeblendet
-// ist; dann wird das Bild getauscht und das neue blendet ein (die Hue Lights
-// übernehmen dessen Farben selbst, siehe scene/HueLights.jsx).
-function animateWalls(wallMaterial, transparent, showImage, delta) {
-  const target = transparent ? WALL_OPACITY : 1
-  wallMaterial.opacity = MathUtils.damp(wallMaterial.opacity, target, 4, delta)
-  wallMaterial.depthWrite = wallMaterial.opacity > 0.99
-
-  const data = wallMaterial.userData
-  const swapping = data.pending && data.pending !== wallMaterial.emissiveMap
-  if (swapping && (data.show < 0.02 || !wallMaterial.emissiveMap)) {
-    setProjection(wallMaterial, data.pending)
-    data.pending = null
-  } else if (!swapping) {
-    data.pending = null
-  }
-  const visible = showImage && wallMaterial.emissiveMap && !data.pending
-  // ausblenden zügig, einblenden langsam (IMAGE_FADE_IN)
-  data.show = MathUtils.damp(data.show, visible ? 1 : 0, visible ? IMAGE_FADE_IN : 4, delta)
-  wallMaterial.color.copy(data.baseColor).lerp(BLACK, data.show)
-  wallMaterial.emissiveIntensity = data.show
-  const toneMapped = data.show < 0.001
-  if (wallMaterial.toneMapped !== toneMapped) {
-    wallMaterial.toneMapped = toneMapped
-    wallMaterial.needsUpdate = true // Shader muss neu erstellt werden
-  }
-}
-
-// Neu geladenes Panoramabild vormerken; getauscht wird in animateWalls, sobald das
-// alte Bild ausgeblendet ist. Die Hue-Farben werden schon jetzt berechnet, damit
-// der Tausch selbst nicht ruckelt.
-function queueProjection(wallMaterial, texture) {
-  if (!texture.isVideoTexture) hueColorsFor(texture) // Hue Lights gibt es nur zu Bildern
-  wallMaterial.userData.pending = texture
-}
-
-// Panoramabild auf das Wand-Material legen (Ein-/Ausblenden in animateWalls)
-function setProjection(wallMaterial, texture) {
-  if (wallMaterial.emissiveMap === texture) return
-  wallMaterial.emissiveMap = texture
-  wallMaterial.emissive.set('white')
-  wallMaterial.needsUpdate = true
 }
 
 // Surround-Einspielung starten. Ablauf (state.status):
@@ -468,7 +339,6 @@ function MIR() {
   const size = useThree((state) => state.size) // Größe der Zeichenfläche in Pixeln
   const turntable = useRef() // "Drehteller", auf dem das Modell steht
   const hoveredPart = useRef(null) // Teil unter dem Mauszeiger
-  const highlightStart = useRef(null) // Zeitpunkt, ab dem gepulst wird
   const surroundState = useRef({ status: 'idle', token: 0, handle: null, speakers: null })
   // Laufendes Video: <video>-Element, Bass-Analyser und aktuelle Vibrationsstärke
   const videoState = useRef({ video: null, analyser: null, level: 0 })
@@ -500,31 +370,13 @@ function MIR() {
     return () => ripples?.removeFromParent()
   }, [plate, ripples])
 
-  // Abschnitt gewechselt → Puls neu starten (Startzeit setzt useFrame) und Hover zurücksetzen
+  // Abschnitt gewechselt → Puls neu starten (Startzeit setzt useFrame, steht im Store,
+  // weil auch Screens sie braucht) und Hover zurücksetzen
   useEffect(() => {
-    highlightStart.current = null
+    useStore.setState({ highlightStartedAt: null })
     hoveredPart.current = null
     document.body.style.cursor = ''
   }, [highlight])
-
-  // Bild/Video für die Leinwände laden, sobald ein Abschnitt eines anzeigt.
-  // (Erst bei Bedarf geladen, damit die Seite am Anfang schneller startet.)
-  useEffect(() => {
-    const entry = sceneEntry(projection)
-    if (!entry || !wallMaterial) return
-    let cancelled = false
-    loadProjection(entry, wallMaterial.userData).then((texture) => {
-      if (!cancelled) queueProjection(wallMaterial, texture) // Tausch + Lichtfarben in animateWalls
-    })
-    // Bilder einer Abfolge nach dem Video (after) schon jetzt vorladen → später ohne Pause
-    for (const step of entry.after ?? []) {
-      const next = sceneEntry(step.scene)
-      if (next) loadProjection(next, wallMaterial.userData)
-    }
-    return () => {
-      cancelled = true
-    }
-  }, [projection, wallMaterial])
 
   // Video abspielen / anhalten (Button in der App). Beim ersten Abspielen wird der
   // Ton über die Web Audio API geleitet, damit der Bass gemessen werden kann.
@@ -634,7 +486,7 @@ function MIR() {
   }, [immersive, lookAround, gl, exitRoom, screenPitch])
 
   // useFrame läuft bei jedem Bild (~60x pro Sekunde); delta = Sekunden seit dem letzten Bild.
-  // Priorität −1: läuft VOR den Feature-Komponenten (z.B. WalkInOrb), damit diese
+  // Läuft VOR den Feature-Komponenten (siehe scene/frameOrder.js), damit diese
   // Drehteller und Kamera schon in der Stellung dieses Bildes vorfinden.
   useFrame((state, delta) => {
     const target = VIEWS[view] ?? VIEWS.default
@@ -710,13 +562,12 @@ function MIR() {
       cam.fittedFor = null
     }
 
-    // Bild/Video auf den Leinwänden erst einblenden, wenn das Hervorheben (3x Pulsieren)
-    // vorbei ist – erst die Platte/Beamer, dann die Leinwand
-    if (highlight && highlightStart.current === null) highlightStart.current = state.clock.elapsedTime
-    const sinceHighlight = highlight ? state.clock.elapsedTime - highlightStart.current : Infinity
-    const highlightDone = sinceHighlight >= (PULSE_COUNT - 0.5) * PULSE_PERIOD
-    const showProjection = Boolean(projection) && highlightDone
-    if (wallMaterial) animateWalls(wallMaterial, transparentWalls, showProjection, delta)
+    // Hervorhebung: Startzeit beim ersten Bild nach dem Abschnittswechsel festhalten
+    // (Screens blendet das Bild erst nach dem Pulsieren ein)
+    if (highlight && useStore.getState().highlightStartedAt === null) {
+      useStore.setState({ highlightStartedAt: state.clock.elapsedTime })
+    }
+    const sinceHighlight = highlight ? state.clock.elapsedTime - useStore.getState().highlightStartedAt : Infinity
 
     // Surround: starten, sobald die Kamera in Position ist; während des Abspielens
     // aus dem Fortschritt berechnen, welche Boxen gerade spielen (gleiche Rechnung
@@ -739,7 +590,7 @@ function MIR() {
     // Leuchten der markierten Teile aktualisieren (siehe animateHighlight)
     const pulse = highlight ? pulseLevel(sinceHighlight) : 0
     animateHighlight(parts, highlight, hoveredPart.current, pulse, delta, weights, rumble)
-  }, -1)
+  }, FRAME_ORDER.camera)
 
   // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
   const clickable = () => !['loading', 'playing'].includes(surroundState.current.status)
@@ -792,6 +643,8 @@ function MIR() {
       <group ref={turntable} onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick}>
         <primitive object={model} position={offset} />
       </group>
+      <Walls />
+      <Screens />
       <SoundWaves />
       <ScentCloud turntable={turntable} />
       <HueLights />
