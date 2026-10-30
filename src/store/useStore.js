@@ -107,6 +107,14 @@ export const useStore = create((set) => ({
   highlightStartedAt: null,
   // Sichtbarkeit des Bildes auf den Leinwänden 0…1 (Screens) – die Hue Lights blenden mit
   imageShow: 0,
+  // Vibrationsstärke beim Video 0…1 – die Bodenplatte leuchtet mit (Highlights)
+  rumble: 0,
+  // Kamera und Drehteller stehen in der Ansicht des Abschnitts (Surround startet erst dann)
+  viewSettled: false,
+  // Lautsprecher unter dem Mauszeiger (uuid des Meshes) oder null (Speakers → Highlights)
+  hoveredPart: null,
+  // Während der Surround-Einspielung: Anteil je spielendem Lautsprecher { uuid: 0…1 }, sonst null
+  surroundWeights: null,
 
   // --- Szenen -------------------------------------------------------------
   // Nummer der angezeigten Szene in der projections-Liste des Abschnitts.

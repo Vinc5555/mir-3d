@@ -9,8 +9,6 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import {
   AdditiveBlending,
-  Box3,
-  Color,
   DoubleSide,
   MathUtils,
   Group,
@@ -19,9 +17,7 @@ import {
   MeshBasicMaterial,
   Vector3,
 } from 'three'
-import { WALL_MATERIAL } from './config/model.js'
-import { HIGHLIGHT_COLOR, HOVER_COLOR } from './config/look.js'
-import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
+import { HIGHLIGHT_COLOR } from './config/look.js'
 import { EYE_HEIGHT, FLY_DURATION, IMMERSIVE_FOV, LOOK_SPEED, MAX_PITCH, ROTATION_SPEED, VIEWS, BASE_FOV } from './config/views.js'
 import { useModel } from './scene/useModel.js'
 import WalkInOrb from './scene/WalkInOrb.jsx'
@@ -29,17 +25,16 @@ import Walls from './scene/Walls.jsx'
 import Screens from './scene/Screens.jsx'
 import { FRAME_ORDER } from './scene/frameOrder.js'
 import ScreenVideo from './scene/ScreenVideo.jsx'
+import Speakers from './scene/Speakers.jsx'
+import Highlights from './scene/Highlights.jsx'
 import HueLights from './scene/HueLights.jsx'
 import Climate from './scene/Climate.jsx'
 import ScentCloud from './scene/effects/ScentCloud.jsx'
 import SoundWaves from './scene/effects/SoundWaves.jsx'
 import { fitCamera } from './scene/lib/fitCamera.js'
-import { soundDirection } from './scene/lib/listener.js'
 import { measureMotion } from './scene/lib/motion.js'
-import { pulseLevel } from './scene/lib/pulse.js'
-import { directionalSpeakers, surroundWeights } from './scene/lib/surround.js'
 import { selectSection, useStore } from './store/useStore.js'
-import { audioAllowed, bassLevel, onAudioUnlock, playMovingSound, playSpatialSound } from './spatialSound.js'
+import { bassLevel } from './spatialSound.js'
 
 // ---------- Im Raum stehen (Button: scene/WalkInOrb.jsx) ----------
 // Kamera-Werte für das Im-Raum-Stehen (Augenhöhe, Sichtwinkel, Flugdauer) stehen in config/views.js
@@ -63,12 +58,6 @@ const RIPPLE_PERIOD = 1.4 // Sekunden, bis sich eine Welle ganz ausgebreitet hat
 const RIPPLE_GROWTH = 1.7 // Endgröße relativ zur Platte (1.7 = 70 % größer)
 // Ablauf beim Abspielen: so lange sieht man von außen die Platte wackeln,
 // dann fliegt die Kamera in den Raum (Wert in App.jsx: VIDEO_FLY_IN_DELAY)
-
-// ---------- Hervorheben von Modellteilen (z.B. Lautsprecher) ----------
-// Gruppen, Farben und Pulsieren: config/model.js und config/look.js
-const BLACK = new Color('black')
-// Surround-Einspielung (Ablauf: scene/lib/surround.js)
-const FOCUS_DIM = 0.25 // Leuchtstärke gerade nicht spielender Lautsprecher (spielende = 1)
 
 // Wellen um die Bodenplatte: RIPPLE_COUNT quadratische Rahmen, flach knapp über
 // dem Boden. Ein Ring mit 4 Segmenten ist ein Quadrat (auf der Spitze) – um 45°
@@ -160,102 +149,30 @@ function applyImmersiveCamera(camera, outside, eye, look, k) {
   camera.updateProjectionMatrix()
 }
 
-// Leuchten pro Bild: Aktive Gruppe pulsiert 3x und bleibt dann an, andere blenden aus;
-// das Teil unter der Maus wechselt weich zum kräftigeren Hover-Orange.
-// Während der Surround-Einspielung (weights): Die gerade spielenden Boxen leuchten
-// je nach Anteil voll im kräftigen Orange, die übrigen sind gedimmt.
-// boost (0…1): zusätzliches Aufleuchten der aktiven Gruppe, z.B. Bodenplatte bei Bass.
-// Umsetzung: Grundfarbe → schwarz, Eigenleuchten (emissive) → Orange.
-// toneMapped = false, damit das Orange exakt wie im CSS-Titel erscheint.
-// (Eigene Funktion außerhalb der Komponente, da Three.js-Objekte hier direkt
-// verändert werden – das ist in R3F üblich, React-Regeln gelten dafür nicht.)
-function animateHighlight(parts, highlight, hoveredMesh, pulse, delta, weights, boost = 0) {
-  const maxWeight = weights ? Math.max(...weights.values()) : 1
-  for (const [mesh, part] of parts) {
-    const active = part.group === highlight
-    const share = active && weights ? (weights.get(mesh) ?? 0) / maxWeight : 0 // Anteil 0…1
-    part.level = active ? pulse : MathUtils.damp(part.level, 0, 6, delta)
-    part.hover = MathUtils.damp(part.hover, active && hoveredMesh === mesh ? 1 : 0, 12, delta)
-    part.focus = MathUtils.damp(part.focus, share, 10, delta)
-    const dimTarget = active && weights ? FOCUS_DIM + (1 - FOCUS_DIM) * share : 1
-    part.dim = MathUtils.damp(part.dim, dimTarget, 10, delta)
-
-    const m = part.material
-    m.color.copy(part.baseColor).lerp(BLACK, part.level)
-    const kick = active ? boost : 0
-    m.emissive.copy(HIGHLIGHT_COLOR).lerp(HOVER_COLOR, Math.max(part.hover, part.focus, kick))
-    m.emissiveIntensity = part.level * part.dim * (1 + 0.8 * kick)
-    const toneMapped = part.level < 0.001 // nur ohne Leuchten normal darstellen
-    if (m.toneMapped !== toneMapped) {
-      m.toneMapped = toneMapped
-      m.needsUpdate = true // Shader muss neu erstellt werden
-    }
-  }
-}
-
-// Surround-Einspielung starten. Ablauf (state.status):
-//   'waiting' – Abschnitt betreten, Kamera fährt noch in Position
-//   'blocked' – Browser erlaubt noch keinen Ton (bisher nur gescrollt, nie geklickt)
-//               → startet automatisch beim ersten Klick/Tastendruck irgendwo
-//   'loading' – Sounddatei wird geladen
-//   'playing' – Sound wandert im Kreis, Boxen leuchten mit
-//   'done'    – fertig, Boxen einzeln anklickbar
-// token: wird bei jedem Start/Verlassen erhöht – ein verspätet geladener Sound
-// eines alten Durchlaufs erkennt so, dass er nicht mehr gebraucht wird.
-function startSurround(state, parts, camera, onChange) {
-  if (!audioAllowed()) {
-    state.status = 'blocked'
-    onChange?.('blocked')
-    state.unsubscribe = onAudioUnlock(() => {
-      if (state.status === 'blocked') startSurround(state, parts, camera, onChange)
-    })
-    return
-  }
-  const token = ++state.token
-  const speakers = directionalSpeakers(parts, camera) // Positionen bei fester Frontalansicht
-  state.speakers = speakers
-  state.status = 'loading'
-  playMovingSound(SURROUND_SOUND, speakers, (progress) => surroundWeights(speakers, progress)).then((handle) => {
-    if (token !== state.token) return handle.stop()
-    state.handle = handle
-    state.status = 'playing'
-    onChange?.('playing')
-  })
-}
-
 //eigene Komponente – Einstellungen aus dem aktiven Abschnitt (sections.js):
 // rotate           = true → Modell dreht sich langsam um die eigene (senkrechte) Achse
 // view             = Kamera-Ansicht aus VIEWS (default oder front)
-// highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. speaker) → diese Teile leuchten
-// transparentWalls = true → Lautsprecher hinter den Wänden sind anklickbar (Wände: scene/Walls.jsx)
-// surround         = true → beim Betreten Surround-Einspielung (siehe startSurround)
 // Aus dem Store (useStore) kommt außerdem der Im-Raum-Modus.
-// In den Store schreibt ModelView: Verlassen des Raums (Esc), Surround-Status
-// (für die Hinweise der App) und den Beginn der Hervorhebung (highlightStartedAt).
-// Bilder/Video, Hue Lights, Raumgefühl, Duft usw. sind eigene Komponenten unter scene/.
+// In den Store schreibt ModelView: Verlassen des Raums (Esc), Vibrationsstärke (rumble)
+// und ob Kamera und Drehteller in Position sind (viewSettled).
+// Bilder/Video, Lautsprecher, Hervorhebung, Hue Lights, Raumgefühl, Duft usw. sind
+// eigene Komponenten unter scene/.
 function MIR() {
   // Einstellungen des aktiven Abschnitts (sections.js) – Standardwerte, wenn nichts angegeben ist
   const section = useStore(selectSection)
   const rotate = section.rotate ?? false
   const view = section.view ?? 'default'
-  const highlight = section.highlight ?? null
-  const transparentWalls = section.transparentWalls ?? false
-  const surround = section.surround ?? false
   // Im Raum stehen (Store): immersive = Kamera steht im Raum,
   // lookAround = mit der Maus umherschauen (false = Blick fest nach vorne, beim Video)
   const immersiveMode = useStore((s) => s.immersiveMode)
   const immersive = immersiveMode !== null
   const lookAround = immersiveMode === 'free'
   const exitRoom = useStore((s) => s.exitRoom)
-  const setSurroundStatus = useStore((s) => s.setSurroundStatus)
-  const pingSpeaker = useStore((s) => s.pingSpeaker)
   // Modell samt gemeinsamer Daten (Mitte, Eckpunkte, Raum, Teile, …) – siehe scene/useModel.js
-  const { model, offset, points, parts, room, roomBox, roomCenter, eye, plate, plateRest } = useModel()
+  const { model, offset, points, roomBox, roomCenter, eye, plate, plateRest } = useModel()
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size) // Größe der Zeichenfläche in Pixeln
   const turntable = useRef() // "Drehteller", auf dem das Modell steht
-  const hoveredPart = useRef(null) // Teil unter dem Mauszeiger
-  const surroundState = useRef({ status: 'idle', token: 0, handle: null, speakers: null })
   // Laufendes Video: <video>-Element, Bass-Analyser, Szenen-Sound und aktuelle
   // Vibrationsstärke – geteilt mit ScreenVideo (Wiedergabe) und der Vibration hier
   const videoState = useRef({ video: null, analyser: null, level: 0 })
@@ -286,31 +203,6 @@ function MIR() {
     if (ripples) plate.parent.add(ripples) // neben (nicht an) die Platte: Wellen zittern nicht mit
     return () => ripples?.removeFromParent()
   }, [plate, ripples])
-
-  // Abschnitt gewechselt → Puls neu starten (Startzeit setzt useFrame, steht im Store,
-  // weil auch Screens sie braucht) und Hover zurücksetzen
-  useEffect(() => {
-    useStore.setState({ highlightStartedAt: null })
-    hoveredPart.current = null
-    document.body.style.cursor = ''
-  }, [highlight])
-
-  // Abschnitt mit Surround betreten → warten, bis die Kamera steht (Start in useFrame).
-  // Abschnitt verlassen → Sound sanft ausblenden und alles zurücksetzen.
-  useEffect(() => {
-    if (!surround) return
-    const state = surroundState.current
-    state.status = 'waiting'
-    setSurroundStatus('waiting')
-    return () => {
-      state.token++
-      state.unsubscribe?.() // nicht mehr auf den ersten Klick warten
-      state.handle?.stop()
-      state.handle = null
-      state.status = 'idle'
-      setSurroundStatus('idle')
-    }
-  }, [surround, setSurroundStatus])
 
   // Im Raum: Mausbewegung dreht den Blick (nur bei lookAround). Esc (bzw. Verlust
   // des Pointer Locks, den der Browser bei Esc selbst aufhebt) beendet die Ansicht.
@@ -395,6 +287,9 @@ function MIR() {
       cam.outside.copy(camera.position) // Außenposition merken (Start/Ziel des Raum-Flugs)
       cam.fittedFor = key
     }
+    // Kamera und Drehteller in Position? (Surround startet erst dann, siehe Speakers)
+    const viewSettled = turnSettled && cam.elevation === target.elevation
+    if (useStore.getState().viewSettled !== viewSettled) useStore.setState({ viewSettled })
 
     // Video läuft: Ruckeln messen – aus dem Ton (Bass) und aus dem Bild (Verwacklung).
     // Bodenplatte zittert kräftig, der ganze Raum leicht mit, im Raum auch die Kamera.
@@ -409,6 +304,7 @@ function MIR() {
       : 0
     const motion = running ? measureMotion((vid.probe ??= {}), vid.video) : 0
     const rumble = updateShake(vid, running, bass, motion, delta)
+    if (useStore.getState().rumble !== rumble) useStore.setState({ rumble }) // Bodenplatte leuchtet mit (Highlights)
     if (plate) shake(plate, plateRest, PLATE_SHAKE * rumble)
     shake(t, ORIGIN, ROOM_SHAKE * rumble)
     if (ripples) animateRipples(ripples, rumble, state.clock.elapsedTime)
@@ -431,87 +327,19 @@ function MIR() {
       cam.fittedFor = null
     }
 
-    // Hervorhebung: Startzeit beim ersten Bild nach dem Abschnittswechsel festhalten
-    // (Screens blendet das Bild erst nach dem Pulsieren ein)
-    if (highlight && useStore.getState().highlightStartedAt === null) {
-      useStore.setState({ highlightStartedAt: state.clock.elapsedTime })
-    }
-    const sinceHighlight = highlight ? state.clock.elapsedTime - useStore.getState().highlightStartedAt : Infinity
-
-    // Surround: starten, sobald die Kamera in Position ist; während des Abspielens
-    // aus dem Fortschritt berechnen, welche Boxen gerade spielen (gleiche Rechnung
-    // wie für den Ton → Leuchten und Klang sind synchron).
-    const surr = surroundState.current
-    if (surr.status === 'waiting' && turnSettled && cam.elevation === target.elevation) {
-      startSurround(surr, parts, camera, setSurroundStatus)
-    }
-    let weights = null
-    if (surr.status === 'playing') {
-      const progress = surr.handle.progress()
-      if (progress >= 1) {
-        surr.status = 'done'
-        setSurroundStatus('done')
-      } else {
-        weights = surroundWeights(surr.speakers, progress)
-      }
-    }
-
-    // Leuchten der markierten Teile aktualisieren (siehe animateHighlight)
-    const pulse = highlight ? pulseLevel(sinceHighlight) : 0
-    animateHighlight(parts, highlight, hoveredPart.current, pulse, delta, weights, rumble)
   }, FRAME_ORDER.camera)
-
-  // Boxen sind anklickbar, außer während die Surround-Einspielung lädt/läuft
-  const clickable = () => !['loading', 'playing'].includes(surroundState.current.status)
-
-  // Vorderstes getroffenes Objekt unter der Maus. Durchlässige Wände werden
-  // übersprungen, damit man Lautsprecher dahinter anklicken kann.
-  const frontHit = (e) =>
-    e.intersections.find(
-      (hit) => !(transparentWalls && hit.object === room && hit.face?.materialIndex === WALL_MATERIAL),
-    )?.object
-
-  // Hover: Nur das vorderste Objekt zählt (stopPropagation: Ereignis nur einmal
-  // auswerten), damit Lautsprecher hinter festen Wänden nicht reagieren.
-  const onPointerMove = (e) => {
-    e.stopPropagation()
-    const object = frontHit(e)
-    const part = parts.get(object)
-    // Hover-Effekt nur bei anklickbaren Teilen (Lautsprecher) – Beamer leuchten nur
-    const hit = part && part.group === highlight && part.group === 'speaker' && clickable() ? object : null
-    if (hoveredPart.current !== hit) {
-      hoveredPart.current = hit
-      document.body.style.cursor = hit ? 'pointer' : ''
-    }
-  }
-  const onPointerOut = () => {
-    hoveredPart.current = null
-    document.body.style.cursor = ''
-  }
-
-  // Klick auf einen leuchtenden Lautsprecher: Beep aus dessen Richtung
-  // (relativ zur Kameraansicht, siehe soundDirection) abspielen und Schallwellen
-  // vom Lautsprecher in Richtung Raummitte (Augenhöhe) aussenden (Auftrag an SoundWaves).
-  const onClick = (e) => {
-    e.stopPropagation()
-    const object = frontHit(e)
-    const part = parts.get(object)
-    if (part && part.group === highlight && part.group === 'speaker' && clickable()) {
-      playSpatialSound(SPEAKER_SOUND, soundDirection(object, camera))
-      const origin = new Box3().setFromObject(object).getCenter(new Vector3())
-      const target = eye.clone().applyAxisAngle(UP, turntable.current.rotation.y)
-      pingSpeaker(origin.toArray(), target.toArray())
-    }
-  }
 
   //Ausgabe als 3DObjekt – <primitive> hängt ein fertiges Three.js-Objekt in die Szene.
   //Die äußere group dreht sich, das Modell darin ist auf die Drehachse zentriert.
   //Der schwebende Button (WalkInOrb) liegt außerhalb und liest die Drehung selbst.
   return (
     <>
-      <group ref={turntable} onPointerMove={onPointerMove} onPointerOut={onPointerOut} onClick={onClick}>
-        <primitive object={model} position={offset} />
+      <group ref={turntable}>
+        <Speakers turntable={turntable}>
+          <primitive object={model} position={offset} />
+        </Speakers>
       </group>
+      <Highlights />
       <Walls />
       <Screens />
       <ScreenVideo videoState={videoState} />
