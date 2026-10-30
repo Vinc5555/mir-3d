@@ -258,6 +258,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 6. **HueLights**, dann **Climate**: eigene Meshes, wenig Verflechtung.
    *Erledigt.* HueLights erkennt den Bildwechsel selbst: Ändert sich `wallMaterial.emissiveMap`, übernimmt es im selben Bild die Farben. ModelView ruft dafür nichts mehr auf. Die Sichtbarkeit des Bildes liest es vorerst noch aus `wallMaterial.userData.show`, das zieht mit Screens um. Climate enthält Overlay und Raumlicht und bekommt den Drehteller als Ref. Mit diesem Punkt ist auch die Lint-Regel `react-hooks/immutability` für `src/scene/**` abgeschaltet (Begründung in `eslint.config.js`).
 7. **Walls**, dann **Screens**: Screens ist komplex (Video, Überblendung, Layouts) und baut auf Walls auf.
+   *Erledigt*, in zwei Teilen. `Walls.jsx` übernimmt das Durchlässig-Machen. `Screens.jsx` lädt, tauscht und blendet die Bilder (Laden in `scene/lib/projections.js`). Die Video-Wiedergabe liegt abweichend vom Plan in einer eigenen Datei `ScreenVideo.jsx`, damit Screens unter 300 Zeilen bleibt. Die Reihenfolge pro Bild steht ausdrücklich in `scene/frameOrder.js` (video −3, camera −2, screens −1, Rest 0). Die Sichtbarkeit des Bildes (`imageShow`) und der Beginn der Hervorhebung (`highlightStartedAt`) liegen im Store. Der Bild-Zustand (`show`, `pending`) steht nicht mehr in `userData`. Feste Modelldaten (Grundfarbe, Seitenverhältnisse, Wand-Zuordnung) bleiben vorerst dort, weil die Tests sie nutzen und sie sich nie ändern. Das Video-Laufzeitobjekt `videoState` teilen sich ScreenVideo und die Vibration in ModelView als Ref, bis Punkt 9.
 8. **Highlights** und **Speakers**: teilen sich die Teile-Materialien. Hover/Klick hängt an Surround.
 9. **VideoAnalyzer** und **Plate**: brauchen Video und Screens.
 10. **Turntable** und **CameraRig** zuletzt: Fast alle anderen hängen von Kamera und Drehung ab. Hier ist das Risiko am höchsten, also kommt es erst, wenn alles andere stabil ist.
@@ -310,6 +311,13 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 ---
 
 ## Bekannte Fehler
+
+### Video läuft beim Zurückkehren in den Abschnitt von selbst wieder an
+
+- **Beobachtung:** Video in „taktile Wahrnehmung“ starten, den Abschnitt vor dem Einflug verlassen und zurückkehren. Das Video startet dann von vorn neu, ohne Klick, und der Button zeigt „Video anhalten“.
+- **Ursache:** Der Store merkt sich, in welchem Abschnitt das Video gestartet wurde (`videoSection`). Beim Verlassen gilt es als gestoppt, bei der Rückkehr passt die Abschnitts-id wieder.
+- **Seit wann:** schon auf `master` vor Schritt 4 (geprüft am 30.10.2026 im Vergleich), also kein Fehler aus dem Umbau.
+- **Plan:** Das in Schritt 6 geplante gemeinsame Zurücksetzen beim Abschnittswechsel (`goToSection`) würde das beheben, ändert damit aber das Verhalten. Vorher fragen.
 
 ### Rückwand in Chrome zu dunkel (Geruchsausgabe)
 

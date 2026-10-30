@@ -19,7 +19,6 @@ import {
   MeshBasicMaterial,
   Vector3,
 } from 'three'
-import { sceneEntry } from './config/scenes.js'
 import { WALL_MATERIAL } from './config/model.js'
 import { HIGHLIGHT_COLOR, HOVER_COLOR } from './config/look.js'
 import { SPEAKER_SOUND, SURROUND_SOUND } from './config/sounds.js'
@@ -29,7 +28,7 @@ import WalkInOrb from './scene/WalkInOrb.jsx'
 import Walls from './scene/Walls.jsx'
 import Screens from './scene/Screens.jsx'
 import { FRAME_ORDER } from './scene/frameOrder.js'
-import { loadProjection } from './scene/lib/projections.js'
+import ScreenVideo from './scene/ScreenVideo.jsx'
 import HueLights from './scene/HueLights.jsx'
 import Climate from './scene/Climate.jsx'
 import ScentCloud from './scene/effects/ScentCloud.jsx'
@@ -39,17 +38,8 @@ import { soundDirection } from './scene/lib/listener.js'
 import { measureMotion } from './scene/lib/motion.js'
 import { pulseLevel } from './scene/lib/pulse.js'
 import { directionalSpeakers, surroundWeights } from './scene/lib/surround.js'
-import { selectProjection, selectSection, selectVideoPlaying, useStore } from './store/useStore.js'
-import {
-  audioAllowed,
-  bassLevel,
-  connectVideoAudio,
-  onAudioUnlock,
-  playMovingSound,
-  playSoundClip,
-  playSpatialSound,
-  preloadSound,
-} from './spatialSound.js'
+import { selectSection, useStore } from './store/useStore.js'
+import { audioAllowed, bassLevel, onAudioUnlock, playMovingSound, playSpatialSound } from './spatialSound.js'
 
 // ---------- Im Raum stehen (Button: scene/WalkInOrb.jsx) ----------
 // Kamera-Werte für das Im-Raum-Stehen (Augenhöhe, Sichtwinkel, Flugdauer) stehen in config/views.js
@@ -79,49 +69,6 @@ const RIPPLE_GROWTH = 1.7 // Endgröße relativ zur Platte (1.7 = 70 % größer)
 const BLACK = new Color('black')
 // Surround-Einspielung (Ablauf: scene/lib/surround.js)
 const FOCUS_DIM = 0.25 // Leuchtstärke gerade nicht spielender Lautsprecher (spielende = 1)
-
-// Video auf das Standbild zurücksetzen (nach dem Ende oder beim Verlassen)
-function resetVideo(texture) {
-  const { entry } = texture.userData
-  texture.image.pause()
-  texture.image.currentTime = entry.poster ?? entry.start ?? 0
-  useStore.getState().setVideoAtPoster(true)
-}
-
-// Video abspielen – vom Standbild aus zuerst an den eigentlichen Anfang springen,
-// nach einer Pause einfach weiterlaufen lassen. Beim Neustart beginnt auch die
-// Vibration von vorn (rumbling = false → wird bei vibrateFrom erneut gemeldet).
-function playVideo(texture) {
-  const { entry } = texture.userData
-  if (useStore.getState().videoAtPoster) {
-    texture.image.currentTime = entry.start ?? 0
-    useStore.setState({ videoAtPoster: false, rumbling: false })
-  }
-  return texture.image.play()
-}
-
-// Zeitplan des laufenden Videos prüfen (pro Bild aufgerufen):
-//   ab vibrateFrom → Vibration an; beim ersten Mal onRumble melden (setzt rumbling im
-//                    Store → App startet den Einflug)
-//   ab stopAt      → Video anhalten und onStop melden (App: Rückflug); das nächste
-//                    Abspielen beginnt wieder am Anfang
-// Rückgabe: ob gerade vibriert werden soll.
-function videoTimeline(texture, onRumble, onStop) {
-  const { entry } = texture.userData
-  const video = texture.image
-  if (video.paused) return false
-  if (entry.stopAt !== undefined && video.currentTime >= entry.stopAt) {
-    video.pause()
-    useStore.getState().setVideoAtPoster(true)
-    onStop?.()
-    return false
-  }
-  const rumbling = video.currentTime >= (entry.vibrateFrom ?? entry.start ?? 0)
-  if (rumbling && !useStore.getState().rumbling) {
-    onRumble?.(true)
-  }
-  return rumbling
-}
 
 // Wellen um die Bodenplatte: RIPPLE_COUNT quadratische Rahmen, flach knapp über
 // dem Boden. Ein Ring mit 4 Segmenten ist ein Quadrat (auf der Spitze) – um 45°
@@ -164,26 +111,6 @@ function animateRipples(group, level, time) {
     ring.scale.setScalar(group.userData.baseScale * (1 + phase * (RIPPLE_GROWTH - 1)))
     ring.material.opacity = level * (1 - phase) * 0.9
   })
-}
-
-// Zusätzlichen Szenen-Sound (scenes.js: sound) starten – mit Beginn der Vibration.
-// token: Wird der Sound gestoppt, bevor er fertig geladen ist, erkennt der
-// verspätete Start daran, dass er nicht mehr gebraucht wird.
-function startSceneSound(state, entry) {
-  stopSceneSound(state)
-  if (!entry.sound) return
-  const token = state.soundToken
-  playSoundClip(entry.sound.src, entry.sound).then((handle) => {
-    if (token !== state.soundToken) return handle.stop()
-    state.sound = handle
-  })
-}
-
-// Szenen-Sound vorzeitig sanft ausblenden (Pause, Abschnitt verlassen)
-function stopSceneSound(state) {
-  state.soundToken = (state.soundToken ?? 0) + 1
-  state.sound?.stop()
-  state.sound = null
 }
 
 // Kamera im Raum leicht zittern lassen (kleine zufällige Drehung)
@@ -298,19 +225,14 @@ function startSurround(state, parts, camera, onChange) {
 
 //eigene Komponente – Einstellungen aus dem aktiven Abschnitt (sections.js):
 // rotate           = true → Modell dreht sich langsam um die eigene (senkrechte) Achse
-// view             = Kamera-Ansicht aus VIEWS ('default' oder 'front')
-// highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. 'speaker') → diese Teile leuchten
-// transparentWalls = true → Wände werden halbdurchlässig
+// view             = Kamera-Ansicht aus VIEWS (default oder front)
+// highlight        = Name einer HIGHLIGHT_GROUPS-Gruppe (z.B. speaker) → diese Teile leuchten
+// transparentWalls = true → Lautsprecher hinter den Wänden sind anklickbar (Wände: scene/Walls.jsx)
 // surround         = true → beim Betreten Surround-Einspielung (siehe startSurround)
-// Aus dem Store (useStore) kommen:
-//   projection     = Name eines Bildes/Videos aus PROJECTIONS (scenes.js) → auf den Leinwänden
-//   videoPlaying   = Video der aktuellen Szene läuft (Bodenplatte vibriert mit dem Bass)
-//   climate        = Raumgefühl { top, bottom, light } (Farben, siehe CLIMATES in scenes.js)
-//                    → Farb-Overlay mit Verlauf + farbiges Raumlicht; null = aus
-//   Hue Lights an/aus, Aufträge für Duftwolken, Im-Raum-Modus
-// In den Store schreibt ModelView: Betreten (Button) / Verlassen (Esc) des Raums,
-// Surround-Status (für die Hinweise der App), Beginn der Vibration (setRumbling)
-// und das Ende des Videos (videoEnded, startet ggf. die Abfolge danach).
+// Aus dem Store (useStore) kommt außerdem der Im-Raum-Modus.
+// In den Store schreibt ModelView: Verlassen des Raums (Esc), Surround-Status
+// (für die Hinweise der App) und den Beginn der Hervorhebung (highlightStartedAt).
+// Bilder/Video, Hue Lights, Raumgefühl, Duft usw. sind eigene Komponenten unter scene/.
 function MIR() {
   // Einstellungen des aktiven Abschnitts (sections.js) – Standardwerte, wenn nichts angegeben ist
   const section = useStore(selectSection)
@@ -327,20 +249,15 @@ function MIR() {
   const exitRoom = useStore((s) => s.exitRoom)
   const setSurroundStatus = useStore((s) => s.setSurroundStatus)
   const pingSpeaker = useStore((s) => s.pingSpeaker)
-  // Bild/Video der Leinwände, Video läuft? (Store, siehe Selektoren)
-  const projection = useStore(selectProjection)
-  const videoPlaying = useStore(selectVideoPlaying)
-  // Video zu Ende / Vibration hat begonnen – beides schreibt ModelView in den Store
-  const videoEnded = useStore((s) => s.videoEnded)
-  const setRumbling = useStore((s) => s.setRumbling)
   // Modell samt gemeinsamer Daten (Mitte, Eckpunkte, Raum, Teile, …) – siehe scene/useModel.js
-  const { model, offset, points, parts, room, wallMaterial, roomBox, roomCenter, eye, plate, plateRest } = useModel()
+  const { model, offset, points, parts, room, roomBox, roomCenter, eye, plate, plateRest } = useModel()
   const camera = useThree((state) => state.camera)
   const size = useThree((state) => state.size) // Größe der Zeichenfläche in Pixeln
   const turntable = useRef() // "Drehteller", auf dem das Modell steht
   const hoveredPart = useRef(null) // Teil unter dem Mauszeiger
   const surroundState = useRef({ status: 'idle', token: 0, handle: null, speakers: null })
-  // Laufendes Video: <video>-Element, Bass-Analyser und aktuelle Vibrationsstärke
+  // Laufendes Video: <video>-Element, Bass-Analyser, Szenen-Sound und aktuelle
+  // Vibrationsstärke – geteilt mit ScreenVideo (Wiedergabe) und der Vibration hier
   const videoState = useRef({ video: null, analyser: null, level: 0 })
   // Kamera-Zustand: aktueller Höhenwinkel, wofür zuletzt eingepasst wurde, Außenposition
   const cameraState = useRef({ elevation: VIEWS.default.elevation, fittedFor: null, outside: new Vector3() })
@@ -377,50 +294,6 @@ function MIR() {
     hoveredPart.current = null
     document.body.style.cursor = ''
   }, [highlight])
-
-  // Video abspielen / anhalten (Button in der App). Beim ersten Abspielen wird der
-  // Ton über die Web Audio API geleitet, damit der Bass gemessen werden kann.
-  useEffect(() => {
-    const entry = sceneEntry(projection)
-    if (entry?.type !== 'video' || !wallMaterial) return
-    let cancelled = false
-    const state = videoState.current
-    loadProjection(entry, wallMaterial.userData).then((texture) => {
-      if (cancelled) return
-      const video = texture.image
-      state.video = video
-      state.texture = texture
-      if (videoPlaying) {
-        state.analyser = connectVideoAudio(video)
-        if (entry.sound) preloadSound(entry.sound.src) // startet später ohne Verzögerung
-        video.onended = () => {
-          resetVideo(texture) // zurück aufs Standbild für das nächste Mal
-          videoEnded()
-        }
-        playVideo(texture).catch(() => videoEnded())
-      } else {
-        video.pause()
-        stopSceneSound(state) // Pause/Ende: Szenen-Sound sanft ausblenden
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [projection, videoPlaying, wallMaterial, videoEnded])
-
-  // Szene/Abschnitt verlassen → Video anhalten und auf das Standbild zurücksetzen
-  useEffect(() => {
-    const entry = sceneEntry(projection)
-    if (entry?.type !== 'video' || !wallMaterial) return
-    const state = videoState.current
-    return () => {
-      state.video = null
-      state.texture = null
-      state.analyser = null
-      stopSceneSound(state)
-      loadProjection(entry, wallMaterial.userData).then(resetVideo)
-    }
-  }, [projection, wallMaterial])
 
   // Abschnitt mit Surround betreten → warten, bis die Kamera steht (Start in useFrame).
   // Abschnitt verlassen → Sound sanft ausblenden und alles zurücksetzen.
@@ -526,14 +399,10 @@ function MIR() {
     // Video läuft: Ruckeln messen – aus dem Ton (Bass) und aus dem Bild (Verwacklung).
     // Bodenplatte zittert kräftig, der ganze Raum leicht mit, im Raum auch die Kamera.
     // Ohne Video stehen alle still in Ruheposition.
+    // Vibriert wird nur im Zeitfenster vibrateFrom … stopAt (running setzt ScreenVideo,
+    // das in jedem Bild vorher läuft, siehe scene/frameOrder.js)
     const vid = videoState.current
-    // Vibriert wird nur im Zeitfenster vibrateFrom … stopAt (siehe videoTimeline)
-    // Beginnt die Vibration, startet auch der Szenen-Sound (z.B. Raketenstart).
-    const onRumble = (active) => {
-      setRumbling(active)
-      if (active) startSceneSound(vid, vid.texture.userData.entry)
-    }
-    const running = vid.texture ? videoTimeline(vid.texture, onRumble, videoEnded) : false
+    const running = vid.running ?? false
     // Bass aus dem Videoton und aus dem Szenen-Sound – der lautere zählt
     const bass = running
       ? Math.max(vid.analyser ? bassLevel(vid.analyser) : 0, vid.sound ? bassLevel(vid.sound.analyser) : 0)
@@ -645,6 +514,7 @@ function MIR() {
       </group>
       <Walls />
       <Screens />
+      <ScreenVideo videoState={videoState} />
       <SoundWaves />
       <ScentCloud turntable={turntable} />
       <HueLights />

@@ -12,6 +12,7 @@
 // =============================================================================
 
 export const FRAME_ORDER = {
+  video: -3, // Zeitplan des Videos (läuft es im Vibrations-Zeitfenster?) – Grundlage der Vibration
   camera: -2, // Drehteller, Kamera, Vibration, Hervorhebung (noch in ModelView)
   screens: -1, // Wände und Bilder auf den Leinwänden
   // alle übrigen Komponenten: 0 (Standard) – sie lesen Drehteller, Kamera und Bilder
