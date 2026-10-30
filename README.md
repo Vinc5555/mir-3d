@@ -65,7 +65,11 @@ MIR_3D/
     ├── ui/                    Teile der Oberfläche: Bedienleiste, Thermometer, Hinweise, …
     ├── icons/                 SVG-Icons (Maus, Szene, Duft, Play/Pause)
     ├── App.css / index.css    Layout (CSS Grid) und Gestaltung
-    ├── ModelView.jsx          3D-Szene (wird gerade in Komponenten unter scene/ aufgeteilt)
+    ├── ModelView.jsx          3D-Szene: setzt nur die Komponenten aus scene/ zusammen
+    ├── scene/                 eine Datei pro Funktion der 3D-Szene: Turntable, CameraRig,
+    │                          Screens, ScreenVideo, Walls, Speakers, Highlights, Plate,
+    │                          VideoAnalyzer, HueLights, Climate, WalkInOrb, effects/ …
+    │                          frameOrder.js = Reihenfolge pro Bild, useModel.js = Modell
     ├── scene/lib/             Rechenfunktionen der 3D-Szene (Kamera, Wände/UV, Surround, …)
     ├── store/useStore.js      zentraler Zustand (Abschnitt, Video, Abfolge, Hue, …)
     ├── config/views.js        Kamera-Ansichten der Abschnitte, Sichtwinkel, Im-Raum-Werte

@@ -264,6 +264,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 9. **VideoAnalyzer** und **Plate**: brauchen Video und Screens.
    *Erledigt.* `VideoAnalyzer.jsx` misst Bass und Bildruckeln und schreibt `rumble` in den Store, und zwar vor Kamera und Drehteller (`FRAME_ORDER.analyzer`), weil Raum und Kamera im selben Bild mitzittern. `Plate.jsx` lässt die Platte zittern und zeigt die Wellen. Gemeinsame Hilfsfunktion `shake()` in `scene/lib/shake.js` für Platte und Drehteller. Raum-Zittern und Kamera-Ruckeln ziehen mit Turntable/CameraRig um.
 10. **Turntable** und **CameraRig** zuletzt: Fast alle anderen hängen von Kamera und Drehung ab. Hier ist das Risiko am höchsten, also kommt es erst, wenn alles andere stabil ist.
+   *Erledigt.* `Turntable.jsx` übernimmt Drehung und Mitwackeln des Raums. Den Drehteller-Ref reicht ModelView an die Komponenten weiter, deren Punkte mitdrehen. `CameraRig.jsx` übernimmt Ansichten, Einpassen, Ein-/Ausflug, Umschauen, Pointer Lock, Esc und Kamera-Ruckeln. Neu im Store ist `turnSettled`. Die endgültige Reihenfolge pro Bild: video −7, analyzer −6, turntable −5, camera −4, speakers −3, highlights −2, screens −1, Rest 0. Der Kameraflug legt pro Bild keine neuen Vektoren mehr an. **`ModelView.jsx` setzt jetzt nur noch zusammen (85 statt 1.734 Zeilen).**
 
 **Schritt 6 – Abläufe als Timelines**
 1. Kameraflug als Tween (smootherstep, 3,5 s).

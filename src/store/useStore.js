@@ -109,6 +109,8 @@ export const useStore = create((set) => ({
   imageShow: 0,
   // Vibrationsstärke beim Video 0…1 – die Bodenplatte leuchtet mit (Highlights)
   rumble: 0,
+  // Drehteller steht in der Ausrichtung der Ansicht (Turntable → CameraRig)
+  turnSettled: false,
   // Kamera und Drehteller stehen in der Ansicht des Abschnitts (Surround startet erst dann)
   viewSettled: false,
   // Lautsprecher unter dem Mauszeiger (uuid des Meshes) oder null (Speakers → Highlights)

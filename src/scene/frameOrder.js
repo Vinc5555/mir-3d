@@ -12,9 +12,10 @@
 // =============================================================================
 
 export const FRAME_ORDER = {
-  video: -6, // Zeitplan des Videos (läuft es im Vibrations-Zeitfenster?)
-  analyzer: -5, // Vibrationsstärke aus Bass und Bildruckeln (rumble) – Raum und Kamera zittern mit
-  camera: -4, // Drehteller und Kamera (noch in ModelView)
+  video: -7, // Zeitplan des Videos (läuft es im Vibrations-Zeitfenster?)
+  analyzer: -6, // Vibrationsstärke aus Bass und Bildruckeln (rumble) – Raum und Kamera zittern mit
+  turntable: -5, // Drehung des Modells – der Augenpunkt dreht mit, die Kamera braucht ihn
+  camera: -4, // Kamera: Einpassen, Ein-/Ausflug in den Raum, Umschauen
   speakers: -3, // Surround starten/verfolgen → welche Boxen gerade spielen
   highlights: -2, // Leuchten der Teile; legt den Beginn des Pulsierens fest
   screens: -1, // Wände und Bilder (blenden erst nach dem Pulsieren ein)
