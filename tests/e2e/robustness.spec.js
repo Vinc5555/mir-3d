@@ -9,7 +9,8 @@ test('fehlt das 3D-Modell, erscheint eine Meldung – Texte und Navigation bleib
   page.on('console', () => {}) // erwartete Fehlermeldungen in der Konsole nicht ausgeben
   await page.goto('/')
 
-  await expect(page.getByRole('alert')).toContainText('Die 3D-Ansicht konnte nicht geladen werden')
+  // (der 3D-Teil wird erst nachgeladen – etwas Zeit lassen)
+  await expect(page.getByRole('alert')).toContainText('Die 3D-Ansicht konnte nicht geladen werden', { timeout: 30000 })
   await expect(page.locator('.loading')).toHaveCount(0) // keine endlose Ladeanzeige
   await expect(page.locator('.brand-title')).toBeVisible()
 
@@ -30,7 +31,7 @@ test('WebGL-Kontextverlust: Meldung, die beim Wiederherstellen verschwindet', as
     window.loseContext = gl.getExtension('WEBGL_lose_context')
     window.loseContext.loseContext()
   })
-  await expect(page.getByRole('alert')).toContainText('Die 3D-Ansicht wurde unterbrochen')
+  await expect(page.getByRole('alert')).toContainText('Die 3D-Ansicht wurde unterbrochen', { timeout: 15000 })
 
   // Browser gibt den Kontext zurück → Meldung verschwindet von selbst
   await page.evaluate(() => window.loseContext.restoreContext())

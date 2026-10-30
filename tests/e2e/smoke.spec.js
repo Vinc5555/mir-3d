@@ -31,7 +31,8 @@ test('alle Abschnitte laden ohne Fehler, 3D-Canvas ist vorhanden', async ({ page
 
   // 3D-Canvas vorhanden, sichtbar und mit funktionierendem WebGL
   const canvas = page.locator('.model-area canvas')
-  await expect(canvas).toBeVisible()
+  // Die 3D-Ansicht wird nachgeladen (eigener Programmteil) – etwas Zeit lassen
+  await expect(canvas).toBeVisible({ timeout: 30000 })
   const hasWebGL = await canvas.evaluate((c) => Boolean(c.getContext('webgl2') || c.getContext('webgl')))
   expect(hasWebGL, 'WebGL-Kontext').toBe(true)
 
@@ -42,7 +43,7 @@ test('alle Abschnitte laden ohne Fehler, 3D-Canvas ist vorhanden', async ({ page
       if (i > 0) await page.keyboard.press('ArrowDown')
 
       // Fortschrittsleiste zeigt den richtigen Abschnitt
-      await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(i + 1))
+      await expect(page.getByRole('progressbar', { name: 'Fortschritt', exact: true })).toHaveAttribute('aria-valuenow', String(i + 1))
 
       // Überschrift: eigener Titel oder (Start/Kurzbeschreibung) der MIR-Titel
       if (section.title) {

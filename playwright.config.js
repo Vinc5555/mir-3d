@@ -8,6 +8,9 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 90_000, // 3D-Modell und Medien laden; WebGL läuft im Test per Software (langsamer)
   retries: 0,
+  // Nacheinander statt parallel: Jeder Test rechnet 3D per Software (SwiftShader).
+  // Mehrere gleichzeitig überlasten den Rechner, dann laufen Wartezeiten ab.
+  workers: 1,
   reporter: [['list'], ['html', { open: 'never' }]], // Bericht in playwright-report/
   use: {
     baseURL: `http://localhost:${PORT}`,
