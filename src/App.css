@@ -454,6 +454,47 @@
   transition: width 0.2s ease;
 }
 
+/* ---------- Meldung, wenn die 3D-Ansicht nicht läuft ---------- */
+.scene-message {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 1.5rem;
+  background: rgb(255 255 255 / 0.92);
+  color: var(--text);
+  text-align: center;
+}
+.scene-message p {
+  max-width: 28rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+.scene-message .scene-message-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.scene-message-button {
+  margin-top: 0.4rem;
+  padding: 0.5rem 1.2rem;
+  border: 2px solid var(--orange);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.scene-message-button:hover,
+.scene-message-button:focus-visible {
+  background: var(--orange);
+  color: #fff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stage-title,
   .stage-content,

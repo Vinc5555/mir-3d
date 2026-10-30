@@ -73,11 +73,31 @@ function MIR() {
   )
 }
 
+// WebGL-Kontextverlust: Der Browser kann der Seite die 3D-Grafik entziehen
+// (Grafiktreiber-Neustart, zu viele 3D-Tabs). preventDefault erlaubt, dass er sie
+// zurückgibt – Three.js baut dann alles selbst wieder auf. Bis dahin zeigt die App
+// eine Meldung (ContextLostMessage) statt eines eingefrorenen Bildes.
+// Beim Abbau der Zeichenfläche gibt Three.js den Kontext selbst frei – das löst
+// dasselbe Ereignis aus. Gemeldet wird deshalb nur, wenn die Zeichenfläche danach
+// noch auf der Seite ist (kurz warten, bis ein Abbau abgeschlossen wäre).
+function watchContext({ gl }) {
+  const canvas = gl.domElement
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    queueMicrotask(() => {
+      if (!canvas.isConnected) return // Zeichenfläche wird gerade abgebaut, kein Fehler
+      console.warn('WebGL-Kontext verloren – 3D-Ansicht unterbrochen')
+      useStore.setState({ contextLost: true })
+    })
+  })
+  canvas.addEventListener('webglcontextrestored', () => useStore.setState({ contextLost: false }))
+}
+
 export default function ModelView() {
   return (
     // Canvas = die Zeichenfläche. Position der Kamera setzt CameraRig (fitCamera);
     // fov = Sichtwinkel in Grad. Der Hintergrund ist durchsichtig.
-    <Canvas camera={{ fov: BASE_FOV }}>
+    <Canvas camera={{ fov: BASE_FOV }} onCreated={watchContext}>
       {/* Licht: ambientLight hellt alles gleichmäßig auf,
           directionalLight wirkt wie Sonnenlicht aus einer Richtung */}
       <ambientLight intensity={0.6} />

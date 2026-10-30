@@ -105,6 +105,13 @@ export const useStore = create((set) => ({
   // Fortschritt der Modelldatei 0…1 (useModel) und ob die Szene steht (ModelView)
   loadProgress: 0,
   sceneReady: false,
+  // 3D-Ansicht gescheitert (Error Boundary) bzw. WebGL-Kontext vom Browser entzogen
+  sceneFailed: false,
+  contextLost: false,
+  // Zähler für den Neustart der 3D-Ansicht: Ändert er sich, baut App die
+  // Zeichenfläche neu auf (neuer WebGL-Kontext)
+  sceneKey: 0,
+  restartScene: () => set((s) => ({ sceneKey: s.sceneKey + 1, contextLost: false })),
 
   // --- 3D-Szene: Werte, die mehrere Komponenten pro Bild brauchen --------------
   // (pro Bild geschrieben/gelesen mit getState/setState – kein Neuzeichnen)

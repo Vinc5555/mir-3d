@@ -10,7 +10,8 @@ import { useStore } from '../store/useStore.js'
 export default function LoadingIndicator() {
   const ready = useStore((s) => s.sceneReady)
   const progress = useStore((s) => s.loadProgress)
-  if (ready) return null
+  const failed = useStore((s) => s.sceneFailed)
+  if (ready || failed) return null
   const percent = Math.round(progress * 100)
   return (
     <div

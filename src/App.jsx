@@ -16,6 +16,8 @@ import { useSectionNavigation } from './useSectionNavigation.js'
 import BrandTitle from './ui/BrandTitle.jsx'
 import { ImmersiveHint, SoundHints } from './ui/Hints.jsx'
 import LoadingIndicator from './ui/LoadingIndicator.jsx'
+import SceneErrorBoundary from './ui/SceneErrorBoundary.jsx'
+import ContextLostMessage from './ui/ContextLostMessage.jsx'
 import ProgressBar from './ui/ProgressBar.jsx'
 import SceneControls from './ui/SceneControls.jsx'
 import ScrollHint from './ui/ScrollHint.jsx'
@@ -48,6 +50,8 @@ export default function App() {
   // Den Einflug beim Video steuert die Wegmarken-Timeline des Videos (ScreenVideo).
   useSequenceTimeline()
   const temperature = useStore(selectTemperature)
+  // Neustart der 3D-Ansicht (nach WebGL-Kontextverlust): neuer key = neue Zeichenfläche
+  const sceneKey = useStore((s) => s.sceneKey)
 
   return (
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
@@ -61,10 +65,15 @@ export default function App() {
           Keine Props: ModelView liest Abschnitt, Szene, Video, Hue Lights usw. direkt
           aus dem Store und schreibt dorthin zurück (Im-Raum-Modus, Surround-Status, Video-Ende). */}
       <div className="model-area">
-        <Suspense fallback={null}>
-          <ModelView />
-        </Suspense>
+        {/* Error Boundary: scheitert die 3D-Ansicht, erscheint hier eine Meldung,
+            der Rest der Seite bleibt bedienbar */}
+        <SceneErrorBoundary>
+          <Suspense fallback={null}>
+            <ModelView key={sceneKey} />
+          </Suspense>
+        </SceneErrorBoundary>
         <LoadingIndicator />
+        <ContextLostMessage />
 
         {/* Thermometer während der Abfolge (erscheint mit dem ersten Temperaturwert) */}
         {temperature !== null && <Thermometer level={temperature} />}
