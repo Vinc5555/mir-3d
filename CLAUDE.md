@@ -21,7 +21,7 @@ Fortschritt (nach jedem abgeschlossenen Schritt hier abhaken):
 - [x] Schritt 3 – Zielarchitektur planen (`ARCHITECTURE.md`)
 - [x] Schritt 4 – Zentraler Store
 - [x] Schritt 5 – `ModelView.jsx` aufteilen
-- [ ] Schritt 6 – Abläufe als Timeline
+- [x] Schritt 6 – Abläufe als Timeline
 - [ ] Schritt 7 – Robustheit & Barrierefreiheit
 
 ---
