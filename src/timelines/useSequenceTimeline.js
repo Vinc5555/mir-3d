@@ -3,7 +3,7 @@
 //
 // Startet, sobald der Store eine Abfolge meldet (videoEnded legt sie an), und
 // endet von selbst nach dem letzten Schritt (endSequence: Rückflug). Wird sie
-// vorher aus dem Store entfernt – z.B. beim Abschnittswechsel (stepSection setzt
+// vorher aus dem Store entfernt – z.B. beim Abschnittswechsel (goToSection setzt
 // Video und Abfolge zurück) –, wird die Timeline sofort abgebrochen.
 // =============================================================================
 

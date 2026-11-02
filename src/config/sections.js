@@ -3,7 +3,7 @@
 //
 // Reihenfolge im Array = Reihenfolge beim Scrollen.
 // Neuen Abschnitt hinzufügen: einfach ein weiteres Objekt einfügen –
-// Fortschrittsleiste und Navigation passen sich automatisch an.
+// Abschnitts-Navigation am rechten Rand und Scrollen passen sich automatisch an.
 //
 // Felder pro Abschnitt:
 //   id     – eindeutiger Name (wird intern als key genutzt)
@@ -12,13 +12,13 @@
 //              'text'  – Fließtext links, Modell rechts
 //              'info'  – Info-Box links, Modell mittig/rechts
 //   rotate – true: Modell dreht sich langsam um sich selbst (Standard: false)
-//   view   – Kamera-Ansicht (siehe VIEWS in ModelView.jsx): 'default' (schräg
+//   view   – Kamera-Ansicht (siehe VIEWS in config/views.js): 'default' (schräg
 //            von oben, Standard), 'front' (frontal in den Raum) oder
 //            'frontLow' (frontal, leicht von unten – Beamer sichtbar) oder
 //            'frontHigh' (frontal, etwas höher – Blick auf die Bodenplatte)
 //   transparentWalls – true: Wände halbdurchlässig (Standard: false)
 //   projections – Liste von Panoramabildern für die 3 Leinwände (Namen aus
-//                 PROJECTIONS in ModelView.jsx), z.B. ['forest', 'beach'].
+//                 PROJECTIONS in config/scenes.js), z.B. ['forest', 'beach'].
 //                 Die erste wird zuerst gezeigt; ab 2 Einträgen erscheint der
 //                 Button "Szene", der reihum zur nächsten wechselt. Ist die
 //                 Szene ein Video, erscheint der Button "Video" (Abspielen/Pause).
@@ -30,8 +30,10 @@
 //   surround – true: beim Betreten läuft der Sound einmal rundum über die Boxen
 //              (links → vorne → rechts → hinten), danach sind die Boxen anklickbar
 //   highlight – Modellteile, die orange leuchten (Gruppen siehe HIGHLIGHT_GROUPS
-//               in ModelView.jsx, z.B. 'speaker')
-//   title  – große orange Überschrift (fehlt sie, erscheint der MIR-Titel)
+//               in config/model.js, z.B. 'speaker')
+//   title  – große orange Überschrift (fehlt sie, erscheint der MIR-Titel); auch der
+//            Name in der Abschnitts-Navigation
+//   navLabel – Name in der Abschnitts-Navigation für Abschnitte ohne title
 //   label  – nur bei 'text': oranges Stichwort vor dem Fließtext
 //   text   – nur bei 'text': der Fließtext
 //   info   – nur bei 'info': Liste von Absätzen für die Info-Box
@@ -49,11 +51,13 @@ export const sections = [
   {
     id: 'intro',
     layout: 'intro',
+    navLabel: 'Startseite',
     rotate: true,
   },
   {
     id: 'beschreibung',
     layout: 'text',
+    navLabel: 'Konzept',
     rotate: true,
     label: 'Kurzbeschreibung',
     text: LOREM_LANG,

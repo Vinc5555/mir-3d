@@ -18,7 +18,7 @@ import { ImmersiveHint, MediaErrors, SoundHints } from './ui/Hints.jsx'
 import LoadingIndicator from './ui/LoadingIndicator.jsx'
 import SceneErrorBoundary from './ui/SceneErrorBoundary.jsx'
 import ContextLostMessage from './ui/ContextLostMessage.jsx'
-import ProgressBar from './ui/ProgressBar.jsx'
+import SectionNav from './ui/SectionNav.jsx'
 import SceneControls from './ui/SceneControls.jsx'
 import ScrollHint from './ui/ScrollHint.jsx'
 import SectionContent from './ui/SectionContent.jsx'
@@ -105,7 +105,7 @@ export default function App() {
         <SectionContent section={section} />
       </div>
 
-      <ProgressBar />
+      <SectionNav />
       <ImmersiveHint />
     </main>
   )

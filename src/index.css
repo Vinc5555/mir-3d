@@ -1,6 +1,7 @@
 :root {
   --orange: #f79a4b;
   --orange-soft: #fbd0aa;
+  --accent: #ffd54a; /* gelber Akzent (aktueller Abschnitt in der Navigation) */
   --text: #1f1f1f;
   --muted: #6b6b6b;
   --bg: #ffffff;

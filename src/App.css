@@ -106,26 +106,71 @@
   overflow: hidden;
 }
 
-/* Fortschrittsleiste: eigene schmale Spalte rechts, senkrecht mittig */
-.progress {
+/* Abschnitts-Navigation: eigene schmale Spalte rechts, senkrecht mittig.
+   Ein Segment pro Abschnitt (siehe ui/SectionNav.jsx): besucht = orange gefüllt,
+   aktuell = gefüllt mit gelbem Rand, noch nicht besucht = weiß mit orangem Rand. */
+.section-nav {
   grid-row: 2;
   grid-column: 3;
   align-self: center;
   justify-self: center;
   z-index: 2;
-  width: 4px;
-  height: 40vh;
-  border-radius: 2px;
-  background: var(--box-bg);
-  overflow: hidden;
   transition: opacity 0.5s;
 }
-
-.progress-fill {
-  width: 100%;
-  border-radius: 2px;
+.section-nav ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 40vh;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.section-nav li {
+  display: flex;
+  flex: 1;
+}
+.section-nav-item {
+  position: relative;
+  flex: 1;
+  width: 14px;
+  padding: 0;
+  border: 2px solid var(--orange);
+  border-radius: 999px;
+  background: #fff;
+  cursor: pointer;
+  transition: background 0.2s, box-shadow 0.2s;
+}
+.section-nav-item.visited,
+.section-nav-item.current {
   background: var(--orange);
-  transition: height 1.2s var(--ease);
+}
+.section-nav-item.current {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+/* Maus darüber oder per Tastatur angewählt: hell-orange, Name erscheint */
+.section-nav-item:hover,
+.section-nav-item:focus-visible {
+  background: var(--orange-soft);
+  outline: none;
+}
+/* Name des Abschnitts links neben dem Segment, dezent grau */
+.section-nav-name {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.7rem);
+  transform: translateY(-50%);
+  color: #9a9a9a;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.section-nav-item:hover .section-nav-name,
+.section-nav-item:focus-visible .section-nav-name {
+  opacity: 1;
 }
 
 /* ---------- Im Raum stehen (immersive) ---------- */
@@ -137,8 +182,9 @@
   animation: fade-out 0.5s ease both;
   pointer-events: none;
 }
-.stage.immersive .progress {
+.stage.immersive .section-nav {
   opacity: 0;
+  pointer-events: none;
 }
 
 /* dezenter Hinweis unten am Rand (liegt über dem Raster) */
@@ -520,7 +566,8 @@
   }
 
   .stage,
-  .progress-fill {
+  .section-nav-item,
+  .section-nav-name {
     transition: none;
   }
 }
