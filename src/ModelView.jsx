@@ -16,6 +16,7 @@ import { Canvas } from '@react-three/fiber'
 import { BASE_FOV } from './config/views.js'
 import { useStore } from './store/useStore.js'
 import TimelineClock from './timelines/TimelineClock.jsx'
+import CanvasSize from './scene/CanvasSize.jsx'
 import { useModel } from './scene/useModel.js'
 import Turntable from './scene/Turntable.jsx'
 import CameraRig from './scene/CameraRig.jsx'
@@ -103,8 +104,10 @@ export default function ModelView() {
       <ambientLight intensity={0.6} />
       <directionalLight position={[5, 5, 5]} intensity={1} />
 
-      {/* Uhr für alle Abläufe (GSAP) – außerhalb von Suspense, läuft immer */}
+      {/* Uhr für alle Abläufe (GSAP) und Größe der Zeichenfläche – außerhalb von
+          Suspense, laufen immer */}
       <TimelineClock />
+      <CanvasSize />
 
       {/* Suspense: Solange das Modell noch lädt, wird fallback angezeigt
           (hier: nichts). Ist es geladen, erscheint es automatisch. */}

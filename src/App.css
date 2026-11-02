@@ -82,6 +82,16 @@
   min-width: 0;
   min-height: 0;
 }
+/* Zeichenfläche mittig im Modellbereich: Hinkt ihre Größe während eines
+   Übergangs doch einmal ein Bild hinterher, steht sie gleichmäßig über bzw.
+   fehlt gleichmäßig an beiden Seiten – das Modell bleibt in der Mitte, statt
+   zur Seite zu rutschen (siehe scene/CanvasSize.jsx). */
+.model-area canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
 
 /* Bedienleiste + Hinweise: unter dem Modell, in der Modellspalte */
 .stage-footer {

@@ -12,6 +12,7 @@
 // =============================================================================
 
 export const FRAME_ORDER = {
+  size: -9, // Größe der Zeichenfläche an den Modellbereich anpassen (CanvasSize)
   timelines: -8, // GSAP-Uhr weiterstellen (Abläufe, Kameraflug) – alle anderen sehen den neuen Stand
   video: -7, // Zeitplan des Videos (läuft es im Vibrations-Zeitfenster?)
   analyzer: -6, // Vibrationsstärke aus Bass und Bildruckeln (rumble) – Raum und Kamera zittern mit

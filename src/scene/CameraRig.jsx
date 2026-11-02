@@ -66,7 +66,6 @@ function jitterCamera(camera, amount) {
 export default function CameraRig({ turntable }) {
   const { points, roomBox, roomCenter, eye } = useModel()
   const camera = useThree((state) => state.camera)
-  const size = useThree((state) => state.size) // Größe der Zeichenfläche in Pixeln
   const gl = useThree((state) => state.gl) // Renderer – gl.domElement ist das <canvas>
   // Im Raum stehen (Store): immersive = Kamera steht im Raum,
   // lookAround = mit der Maus umherschauen (false = Blick fest nach vorne, beim Video)
@@ -155,7 +154,7 @@ export default function CameraRig({ turntable }) {
   }, [immersive, lookAround, gl, exitRoom])
 
   // Pro Bild, nach dem Drehteller (frameOrder.js)
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const store = useStore.getState()
     const target = VIEWS[selectSection(store).view ?? 'default'] ?? VIEWS.default
 
@@ -170,7 +169,8 @@ export default function CameraRig({ turntable }) {
     if (Math.abs(cam.zoom - targetZoom) < 1e-4) cam.zoom = targetZoom
 
     // Kamera nur neu einpassen, wenn sich Höhenwinkel, Zoom oder Fenstergröße geändert haben
-    const aspect = size.width / size.height
+    // Größe der Zeichenfläche in diesem Bild (CanvasSize hat sie gerade angepasst)
+    const aspect = state.size.width / state.size.height
     const key = `${cam.elevation}|${cam.zoom}|${aspect}`
     if (cam.fittedFor !== key) {
       fitCamera(camera, aspect, points, cam.elevation, cam.zoom)
