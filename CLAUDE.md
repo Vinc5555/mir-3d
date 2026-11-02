@@ -2,18 +2,18 @@
 
 Scrollytelling-Website für den physischen „Mehrsinnlichen Interaktionsraum“ der HTW. Sechs Abschnitte erklären die Sinneskanäle des Raums (Sound, Visuell, Taktil, Geruch) an einem 3D-Modell. Rein statische Seite, kein Backend.
 
-**Stack:** Vite · React 19 · @react-three/fiber · @react-three/drei · three.js · JavaScript (kein TypeScript)
-**Geplant (im Umbau):** Zustand (Store) · GSAP (Timelines) · Playwright + Vitest (Tests)
+**Stack:** Vite · React 19 · @react-three/fiber · @react-three/drei · three.js · Zustand (Store) · GSAP (Timelines) · JavaScript (kein TypeScript)
+**Tests:** Vitest (Unit) · Playwright (Browser)
 
 Die vollständige Bewertung des Ist-Zustands steht in `ASSESSMENT.md`.
 
 ---
 
-## Aktueller Status: UMBAU LÄUFT
+## Aktueller Status: UMBAU ABGESCHLOSSEN
 
-Das Projekt wird schrittweise umstrukturiert. **Während des Umbaus werden keine neuen Funktionen eingebaut.** Wenn ich nach einer neuen Funktion frage, weise mich darauf hin.
+Der Umbau (Schritte 0–7) ist abgeschlossen; neue Funktionen sind wieder erlaubt – die Architekturregeln unten gelten weiter. Aufbau und Entscheidungen: `ARCHITECTURE.md`. Offen ist Schritt 8 (Handy-Ansicht).
 
-Fortschritt (nach jedem abgeschlossenen Schritt hier abhaken):
+Fortschritt des Umbaus:
 
 - [x] Schritt 0 – Aufräumen & sichern
 - [x] Schritt 1 – Schnelle Gewinne (Schrift, Pfade, Medien)
@@ -22,7 +22,8 @@ Fortschritt (nach jedem abgeschlossenen Schritt hier abhaken):
 - [x] Schritt 4 – Zentraler Store
 - [x] Schritt 5 – `ModelView.jsx` aufteilen
 - [x] Schritt 6 – Abläufe als Timeline
-- [ ] Schritt 7 – Robustheit & Barrierefreiheit
+- [x] Schritt 7 – Robustheit & Barrierefreiheit
+- [ ] Schritt 8 – Handy-Ansicht (offen)
 
 ---
 
