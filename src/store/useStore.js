@@ -24,19 +24,22 @@ const reducedMotionQuery = typeof window !== 'undefined' ? window.matchMedia?.('
 // Anfangszustand der Abfolge nach dem Video: noch nichts sichtbar
 const EMPTY_VIEW = { scene: null, climate: null, temperature: null }
 
-export const useStore = create((set) => ({
+export const useStore = create((set, get) => ({
   // --- Navigation ---------------------------------------------------------
   // Nummer des aktiven Abschnitts (0 = Startseite), siehe sections.js
   sectionIndex: 0,
-  // Einen Abschnitt vor (1) oder zurück (-1), begrenzt auf den ersten/letzten
-  // Beim Wechsel wird alles Abschnittsbezogene zurückgesetzt: laufendes Video und
-  // Abfolge danach brechen ab (ihre Timelines enden, sobald die Werte hier weg sind).
-  stepSection: (direction) =>
+  // Zu Abschnitt index springen (z.B. Klick in der Abschnitts-Navigation), begrenzt
+  // auf den ersten/letzten. Beim Wechsel wird alles Abschnittsbezogene zurückgesetzt:
+  // laufendes Video und Abfolge danach brechen ab (ihre Timelines enden, sobald die
+  // Werte hier weg sind), Ladefehler-Hinweise verschwinden.
+  goToSection: (index) =>
     set((s) => {
-      const sectionIndex = Math.min(sections.length - 1, Math.max(0, s.sectionIndex + direction))
+      const sectionIndex = Math.min(sections.length - 1, Math.max(0, index))
       if (sectionIndex === s.sectionIndex) return {}
       return { sectionIndex, videoSection: null, rumbling: false, sequence: null, sequenceView: EMPTY_VIEW, mediaErrors: [] }
     }),
+  // Einen Abschnitt vor (1) oder zurück (-1) – Mausrad, Pfeiltasten, Wischen
+  stepSection: (direction) => get().goToSection(get().sectionIndex + direction),
 
   // --- Im Raum stehen -----------------------------------------------------
   // Infobox/Titel verschwinden, Kamera auf Augenhöhe, Esc beendet.
@@ -95,7 +98,7 @@ export const useStore = create((set) => ({
   //   sequence     = { section, steps } – in welchem Abschnitt, welche Schritte
   //   sequenceView = was gerade sichtbar ist: Bild, Raumgefühl, Temperatur. Wird pro
   //                  Schritt zeitversetzt gesetzt (sceneDelay, climateDelay, …).
-  // Wechselt man den Abschnitt, wird sie abgebrochen (stepSection).
+  // Wechselt man den Abschnitt, wird sie abgebrochen (goToSection).
   // Den zeitlichen Ablauf steuert eine GSAP-Timeline (timelines/useSequenceTimeline.js).
   sequence: null,
   sequenceView: EMPTY_VIEW,
