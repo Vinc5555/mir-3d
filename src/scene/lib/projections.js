@@ -61,6 +61,16 @@ function loadVideo(entry, aspects) {
   })
 }
 
+// Schräge (anisotrope) Filterung macht die Seitenwände beim schrägen Blick schärfer.
+// ABER: Manche Grafiktreiber (beobachtet: Chrome, Intel UHD Graphics 620, Direct3D 11)
+// zeichnen ein Bild im sRGB-Format mit Bildstufen (Mipmaps) und schräger Filterung
+// schwarz bzw. abgedunkelt, wenn es nur wenig verkleinert dargestellt wird – das
+// betrifft kleine Bilder (z.B. Lavendel, 2000 px) auf der Rückwand, besonders im
+// kleinen Fenster. Große Panoramen (8192 px) werden stärker verkleinert und sind
+// nicht betroffen. Deshalb: schräge Filterung nur für große Bilder.
+const ANISOTROPY = 8 // Stärke der schrägen Filterung für große Bilder
+const ANISOTROPY_MIN_WIDTH = 4096 // ab dieser Bildbreite (px); kleinere Bilder ohne
+
 // Bild oder Video laden (einmal pro Datei, danach aus dem Zwischenspeicher).
 // Panoramabilder füllen den Streifen über alle 3 Wände ohne Verzerrung.
 const projectionCache = new Map()
@@ -71,7 +81,8 @@ export function loadProjection(entry, aspects) {
         ? loadVideo(entry, aspects)
         : new TextureLoader().loadAsync(entry.src).then((texture) => {
             texture.colorSpace = SRGBColorSpace // Farben wie im Original
-            texture.anisotropy = 8 // schärfer bei schrägem Blick auf die Seitenwände
+            // schärfer bei schrägem Blick auf die Seitenwände – nur große Bilder (siehe oben)
+            texture.anisotropy = texture.image.width >= ANISOTROPY_MIN_WIDTH ? ANISOTROPY : 1
             cropToAspect(texture, texture.image.width / texture.image.height, aspects.aspect)
             texture.userData.entry = entry
             return texture
