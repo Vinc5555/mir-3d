@@ -6,7 +6,7 @@
 // siehe splitWalls): aspect (3 Wände als Streifen), wallAspect (eine Wand), geometry.
 // =============================================================================
 
-import { SRGBColorSpace, TextureLoader, VideoTexture } from 'three'
+import { LinearFilter, SRGBColorSpace, TextureLoader, VideoTexture } from 'three'
 import { useStore } from '../../store/useStore.js'
 import { cropToAspect, mapCenterVideoUVs } from './wallMapping.js'
 
@@ -61,15 +61,17 @@ function loadVideo(entry, aspects) {
   })
 }
 
-// Schräge (anisotrope) Filterung macht die Seitenwände beim schrägen Blick schärfer.
-// ABER: Manche Grafiktreiber (beobachtet: Chrome, Intel UHD Graphics 620, Direct3D 11)
-// zeichnen ein Bild im sRGB-Format mit Bildstufen (Mipmaps) und schräger Filterung
-// schwarz bzw. abgedunkelt, wenn es nur wenig verkleinert dargestellt wird – das
-// betrifft kleine Bilder (z.B. Lavendel, 2000 px) auf der Rückwand, besonders im
-// kleinen Fenster. Große Panoramen (8192 px) werden stärker verkleinert und sind
-// nicht betroffen. Deshalb: schräge Filterung nur für große Bilder.
-const ANISOTROPY = 8 // Stärke der schrägen Filterung für große Bilder
-const ANISOTROPY_MIN_WIDTH = 4096 // ab dieser Bildbreite (px); kleinere Bilder ohne
+// Kleine Bilder OHNE verkleinerte Bildstufen (Mipmaps) und ohne schräge Filterung.
+// Grund: Manche Grafiktreiber (beobachtet: Chrome, Intel UHD Graphics 620, Direct3D 11)
+// berechnen die Bildstufen eines sRGB-Bildes fehlerhaft, wenn es nur wenig verkleinert
+// gezeichnet wird – kleine Bilder (z.B. Lavendel, 2000 px) erscheinen auf der Rückwand
+// dunkel bis schwarz (je kleiner das Fenster, desto dunkler), teils mit schwarzen
+// Rändern an den Seitenwänden. Der Fehler tritt nicht immer gleich auf; nur ohne
+// Bildstufen war das Bild auf der betroffenen Grafikkarte zuverlässig richtig.
+// Große Panoramen (8192 px) sind nicht betroffen und behalten Bildstufen und schräge
+// Filterung – ohne Bildstufen würden sie beim starken Verkleinern flimmern.
+const ANISOTROPY = 8 // Stärke der schrägen Filterung für große Bilder (schärfere Seitenwände)
+const LARGE_IMAGE_WIDTH = 4096 // ab dieser Bildbreite (px) gilt ein Bild als groß
 
 // Bild oder Video laden (einmal pro Datei, danach aus dem Zwischenspeicher).
 // Panoramabilder füllen den Streifen über alle 3 Wände ohne Verzerrung.
@@ -81,8 +83,12 @@ export function loadProjection(entry, aspects) {
         ? loadVideo(entry, aspects)
         : new TextureLoader().loadAsync(entry.src).then((texture) => {
             texture.colorSpace = SRGBColorSpace // Farben wie im Original
-            // schärfer bei schrägem Blick auf die Seitenwände – nur große Bilder (siehe oben)
-            texture.anisotropy = texture.image.width >= ANISOTROPY_MIN_WIDTH ? ANISOTROPY : 1
+            if (texture.image.width >= LARGE_IMAGE_WIDTH) {
+              texture.anisotropy = ANISOTROPY // schärfer bei schrägem Blick auf die Seitenwände
+            } else {
+              texture.generateMipmaps = false // kleine Bilder: ohne Bildstufen (siehe oben)
+              texture.minFilter = LinearFilter
+            }
             cropToAspect(texture, texture.image.width / texture.image.height, aspects.aspect)
             texture.userData.entry = entry
             return texture
