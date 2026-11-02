@@ -42,8 +42,9 @@ test('alle Abschnitte laden ohne Fehler, 3D-Canvas ist vorhanden', async ({ page
       // Abschnitt wechseln wie ein Nutzer (Pfeiltaste ↓)
       if (i > 0) await page.keyboard.press('ArrowDown')
 
-      // Fortschrittsleiste zeigt den richtigen Abschnitt
-      await expect(page.getByRole('progressbar', { name: 'Fortschritt', exact: true })).toHaveAttribute('aria-valuenow', String(i + 1))
+      // Abschnitts-Navigation markiert den richtigen Abschnitt als aktuell
+      const navItems = page.getByRole('navigation', { name: 'Abschnitte' }).getByRole('button')
+      await expect(navItems.nth(i)).toHaveAttribute('aria-current', 'step')
 
       // Überschrift: eigener Titel oder (Start/Kurzbeschreibung) der MIR-Titel
       if (section.title) {

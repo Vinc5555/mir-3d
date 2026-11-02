@@ -1,6 +1,6 @@
 # MIR 3D – Mehrsinnlicher Interaktionsraum
 
-Interaktive Präsentations-Website für den **Mehrsinnlichen Interaktionsraum (MIR)** der HTW. An einem 3D-Modell des Raums erklärt die Seite in sechs Abschnitten, welche Sinne der Raum anspricht. Gewechselt wird per Mausrad, Pfeiltasten oder Wischen. Die Seite selbst scrollt nicht, es wechselt nur der Inhalt.
+Interaktive Präsentations-Website für den **Mehrsinnlichen Interaktionsraum (MIR)** der HTW. An einem 3D-Modell des Raums erklärt die Seite in sechs Abschnitten, welche Sinne der Raum anspricht. Gewechselt wird per Mausrad, Pfeiltasten oder Wischen – oder direkt über die Abschnitts-Navigation am rechten Rand. Die Seite selbst scrollt nicht, es wechselt nur der Inhalt.
 
 | Abschnitt | Inhalt |
 |---|---|
@@ -12,7 +12,7 @@ Interaktive Präsentations-Website für den **Mehrsinnlichen Interaktionsraum (M
 
 Rein statische Seite ohne Backend und ohne Nutzerdaten. Die Texte sind derzeit noch **Platzhalter (Lorem ipsum)**.
 
-> **Status:** Das Projekt wird gerade schrittweise umgebaut. Die Bewertung des Ist-Zustands steht in [`ASSESSMENT.md`](ASSESSMENT.md), Regeln und Fortschritt des Umbaus in [`CLAUDE.md`](CLAUDE.md).
+> **Status:** Der Umbau ist abgeschlossen (offen: Handy-Ansicht). Aufbau und Entscheidungen stehen in [`ARCHITECTURE.md`](ARCHITECTURE.md), Regeln in [`CLAUDE.md`](CLAUDE.md), die frühere Bewertung in [`ASSESSMENT.md`](ASSESSMENT.md).
 
 ## Technik
 
@@ -38,7 +38,7 @@ Weitere Befehle:
 | `npm run test:unit` | nur Unit-Tests (Vitest, wenige Sekunden) |
 | `npm run test:e2e` | nur Browser-Tests (Playwright, ca. 2–3 Minuten) |
 
-**Tests:** Unit-Tests (`tests/unit/`) prüfen die Rechenfunktionen (Kamera-Einpassung, Wand-Mapping, Klangverteilung) und die Konfiguration (Verweise, vorhandene Mediendateien). Die Browser-Tests (`tests/e2e/`) bauen die Seite und prüfen im echten Browser: alle 6 Abschnitte ohne Fehler (`smoke`), verständliche Meldungen bei fehlenden Dateien und bei Verlust der 3D-Grafik (`robustness`), dass bei „Bewegung reduzieren“ nichts von selbst dreht (`reduced-motion`) und dass das Modell beim Abschnittswechsel nicht zur Seite springt (`layout`). Sie laufen nacheinander, weil jeder 3D per Software rechnet. Vor dem ersten Browser-Test einmalig `npx playwright install chromium` ausführen. Bei einem Fehlschlag zeigt `npx playwright show-report` einen Bericht mit dem Ablauf.
+**Tests:** Unit-Tests (`tests/unit/`) prüfen die Rechenfunktionen (Kamera-Einpassung, Wand-Mapping, Klangverteilung) und die Konfiguration (Verweise, vorhandene Mediendateien). Die Browser-Tests (`tests/e2e/`) bauen die Seite und prüfen im echten Browser: alle 6 Abschnitte ohne Fehler (`smoke`), verständliche Meldungen bei fehlenden Dateien und bei Verlust der 3D-Grafik (`robustness`), dass bei „Bewegung reduzieren“ nichts von selbst dreht (`reduced-motion`), die Abschnitts-Navigation (`navigation`) und dass das Modell beim Abschnittswechsel nicht zur Seite springt (`layout`). Sie laufen nacheinander, weil jeder 3D per Software rechnet. Vor dem ersten Browser-Test einmalig `npx playwright install chromium` ausführen. Bei einem Fehlschlag zeigt `npx playwright show-report` einen Bericht mit dem Ablauf.
 
 **Windows/PowerShell:** Meldet PowerShell, dass die Ausführung von Skripts deaktiviert ist, `npm.cmd` statt `npm` verwenden (z. B. `npm.cmd run dev`) oder einmalig `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` ausführen.
 
