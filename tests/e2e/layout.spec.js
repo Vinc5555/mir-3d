@@ -32,3 +32,34 @@ test('Zeichenfläche folgt dem Modellbereich in jedem Bild (kein seitliches Spri
     await page.waitForTimeout(1200) // Sperrzeit der Navigation abwarten
   }
 })
+
+// Schärfe: Die Grafikkarte zeichnet ganze Pixel. Ist die Zeichenfläche auf dem Bildschirm
+// nicht genau so groß (z.B. 543,64 statt 543 Pixel), streckt der Browser das 3D-Bild und es
+// wird unscharf. Geprüft bei üblichen Windows-Skalierungen und ungeraden Fensterbreiten.
+// Toleranz: Der Browser rechnet Maße in 1/64-Pixel-Schritten – kleinere Abweichungen sind
+// Rechengenauigkeit, kein Strecken (vor der Korrektur waren es z.B. 0,64 Pixel).
+const LAYOUT_PRECISION = 1 / 64 + 1e-6
+for (const [scale, width] of [[1, 1283], [1.25, 1366], [1.5, 1537]]) {
+  test.describe(`Skalierung ${scale * 100} %, Fensterbreite ${width}`, () => {
+    test.use({ deviceScaleFactor: scale, viewport: { width, height: 761 } })
+
+    test('3D-Bild wird ohne Strecken angezeigt (scharf)', async ({ page }) => {
+      await page.goto('/')
+      await expect(page.locator('.loading')).toHaveCount(0, { timeout: 60000 })
+      const canvas = await page.evaluate(() => {
+        const c = document.querySelector('.model-area canvas')
+        const rect = c.getBoundingClientRect()
+        return {
+          bufferWidth: c.width,
+          bufferHeight: c.height,
+          shownWidth: rect.width * devicePixelRatio,
+          shownHeight: rect.height * devicePixelRatio,
+          transform: getComputedStyle(c).transform,
+        }
+      })
+      expect(Math.abs(canvas.bufferWidth - canvas.shownWidth), 'Breite: gezeichnete vs. angezeigte Pixel').toBeLessThanOrEqual(LAYOUT_PRECISION * 1.5)
+      expect(Math.abs(canvas.bufferHeight - canvas.shownHeight), 'Höhe: gezeichnete vs. angezeigte Pixel').toBeLessThanOrEqual(LAYOUT_PRECISION * 1.5)
+      expect(canvas.transform, 'keine Verschiebung um Bruchteile von Pixeln').toBe('none')
+    })
+  })
+}
