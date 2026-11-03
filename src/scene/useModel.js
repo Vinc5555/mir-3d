@@ -22,6 +22,7 @@ import { Box3, DoubleSide, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { useStore } from '../store/useStore.js'
 import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH } from '../config/model.js'
+import { SPEAKER_COLOR } from '../config/look.js'
 import { EYE_HEIGHT } from '../config/views.js'
 import { outerPoints } from './lib/fitCamera.js'
 import { splitWalls } from './lib/wallMapping.js'
@@ -75,6 +76,12 @@ function prepareModel(scene) {
     const group = Object.keys(HIGHLIGHT_GROUPS).find((key) => HIGHLIGHT_GROUPS[key].test(child.name))
     if (group) {
       child.material = child.material.clone()
+      // Boxen dunkelgrau und matt: Das Material im Modell ist voll metallisch – Metall ohne
+      // Umgebung zum Spiegeln zeigt seine Farbe kaum und wirkt fast schwarz.
+      if (group === 'speaker') {
+        child.material.color.copy(SPEAKER_COLOR)
+        child.material.metalness = 0
+      }
       parts.set(child, {
         group,
         material: child.material,
