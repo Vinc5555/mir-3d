@@ -10,6 +10,10 @@ import '@fontsource/noto-sans/700.css'
 import './index.css'
 import App from './App.jsx'
 
+// Messung der Flüssigkeit nur mit ?perf in der Adresse (siehe dev/perfMonitor.js) –
+// sonst wird sie gar nicht erst geladen
+if (new URLSearchParams(window.location.search).has('perf')) import('./dev/perfMonitor.js')
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />
