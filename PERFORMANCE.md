@@ -51,3 +51,26 @@ schlecht (etwa 10 Bilder/s), aussagekräftig sind die Ausreißer.
 - Grundsätzlich flüssig (57–60 Bilder/s). Die Rucke entstehen nur beim **ersten** Besuch eines Abschnitts.
 - Der große Bremser ist das erste Anzeigen des Wald-Panoramas (8192 px): **3 s Standbild**.
 - 3D-Ansicht steht nach 3,7 s. 21 Long Tasks seit Seitenstart, der längste 2,2 s.
+
+## Baustein: alles beim Start vorladen und vorbereiten (Branch `perf/vorladen`)
+
+`src/scene/Preloader.jsx`: Während der Ladeanzeige werden alle Panoramen geladen, entpackt
+(`decode`), mit Hue-Farben vorberechnet und auf die Grafikkarte hochgeladen (`initTexture`).
+Video und Sounds werden ebenfalls vorgeladen. Das Modell blendet erst danach ein, spätestens
+nach 15 s.
+
+**Testbrowser, gleiche Runde wie oben:**
+
+| Wechsel | vorher | nachher |
+|---|---|---|
+| → Visuell (erster Besuch) | 2.816 ms | **600 ms** |
+| Szene 2 (Strand) | 1.100 ms | **117 ms** |
+| → Geruchsausgabe (erster Besuch) | 317 ms | **133 ms** |
+
+- Alles vorbereitet nach 16,3 s (Software-Rendering, auf echter Grafikkarte schneller).
+- Restlicher Ruck beim ersten Besuch von Visuell (600 ms): vermutlich die Übersetzung der
+  Shader, wenn die Wände zum ersten Mal ein Bild bekommen. Kandidat für „Shader vorwärmen“.
+- Nebenwirkung: Die Browser-Tests warten jeweils auf das vollständige Vorbereiten und dauern
+  im Testbrowser jetzt etwa 9 statt 3 Minuten.
+
+**Rechner mit Intel UHD 620:** steht noch aus.

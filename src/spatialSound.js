@@ -249,6 +249,13 @@ export function bassLevel(analyser) {
 
 // ---------- Einfacher Sound mit Ausblenden (z.B. Raketenstart) ----------
 
+// Sound schon beim Seitenstart laden und dekodieren (Preloader) – ohne den Ton
+// freizuschalten: Dekodieren geht auch, solange der Browser noch keinen Ton erlaubt
+export function prefetchSound(url) {
+  audioContext ??= new AudioContext()
+  return loadBuffer(url)
+}
+
 // Sound schon vorab laden und dekodieren, damit er später ohne Verzögerung startet
 export async function preloadSound(url) {
   await getContext()

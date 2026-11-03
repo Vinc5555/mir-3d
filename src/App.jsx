@@ -52,6 +52,8 @@ export default function App() {
   const temperature = useStore(selectTemperature)
   // Neustart der 3D-Ansicht (nach WebGL-Kontextverlust): neuer key = neue Zeichenfläche
   const sceneKey = useStore((s) => s.sceneKey)
+  // Modell erst zeigen, wenn es steht UND Bilder/Medien vorbereitet sind (Preloader)
+  const contentReady = useStore((s) => s.sceneReady && s.mediaReady)
 
   return (
     // Die Klasse layout-intro / layout-text / layout-info steuert im CSS,
@@ -64,7 +66,7 @@ export default function App() {
           ganze Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird.
           Keine Props: ModelView liest Abschnitt, Szene, Video, Hue Lights usw. direkt
           aus dem Store und schreibt dorthin zurück (Im-Raum-Modus, Surround-Status, Video-Ende). */}
-      <div className="model-area">
+      <div className={`model-area${contentReady ? '' : ' preparing'}`}>
         {/* Error Boundary: scheitert die 3D-Ansicht, erscheint hier eine Meldung,
             der Rest der Seite bleibt bedienbar */}
         <SceneErrorBoundary>

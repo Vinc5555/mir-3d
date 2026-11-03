@@ -116,6 +116,11 @@ export const useStore = create((set, get) => ({
   // Fortschritt der Modelldatei 0…1 (useModel) und ob die Szene steht (ModelView)
   loadProgress: 0,
   sceneReady: false,
+  // Vorladen der Bilder, des Videos und der Sounds (Preloader): erledigt / gesamt,
+  // mediaReady = fertig (oder Obergrenze erreicht) → Modell erscheint
+  preloadDone: 0,
+  preloadTotal: 0,
+  mediaReady: false,
   // 3D-Ansicht gescheitert (Error Boundary) bzw. WebGL-Kontext vom Browser entzogen
   sceneFailed: false,
   contextLost: false,

@@ -90,6 +90,9 @@ useStore.subscribe((state, prev) => {
   if (state.sceneReady && !prev.sceneReady) {
     console.log(`[perf] 3D-Ansicht steht nach ${Math.round(performance.now())} ms`)
   }
+  if (state.mediaReady && !prev.mediaReady) {
+    console.log(`[perf] Bilder und Medien vorbereitet nach ${Math.round(performance.now())} ms (${state.preloadDone} von ${state.preloadTotal})`)
+  }
 })
 
 // Alle Messungen als Tabelle; dazu Ladezeiten und Datenmenge der Medien

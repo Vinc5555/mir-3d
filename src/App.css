@@ -91,6 +91,12 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  transition: opacity 0.6s ease;
+}
+/* Während Bilder und Medien vorbereitet werden: Zeichenfläche unsichtbar (sie zeichnet
+   trotzdem – so ist beim Einblenden alles bereit), danach blendet das Modell ein */
+.model-area.preparing canvas {
+  opacity: 0;
 }
 
 /* Bedienleiste + Hinweise: unter dem Modell, in der Modellspalte */
@@ -566,6 +572,7 @@
   }
 
   .stage,
+  .model-area canvas,
   .section-nav-item,
   .section-nav-name {
     transition: none;

@@ -30,6 +30,7 @@ import Plate from './scene/Plate.jsx'
 import HueLights from './scene/HueLights.jsx'
 import Climate from './scene/Climate.jsx'
 import WalkInOrb from './scene/WalkInOrb.jsx'
+import Preloader from './scene/Preloader.jsx'
 import SoundWaves from './scene/effects/SoundWaves.jsx'
 import ScentCloud from './scene/effects/ScentCloud.jsx'
 
@@ -70,6 +71,7 @@ function MIR() {
       <HueLights />
       <Climate turntable={turntable} />
       <WalkInOrb turntable={turntable} />
+      <Preloader />
     </>
   )
 }
