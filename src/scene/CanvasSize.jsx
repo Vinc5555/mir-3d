@@ -8,6 +8,12 @@
 // Hier wird die Größe deshalb als Erstes in jedem Bild ausgelesen und sofort
 // übernommen (setSize passt Renderer und Kamera direkt an), bevor die Kamera
 // eingepasst und gezeichnet wird.
+//
+// Schärfe: Die Größe wird auf ganze BILDSCHIRMPIXEL abgerundet (auch bei Windows-
+// Skalierung, z.B. 125 %). Sonst wäre die Zeichenfläche z.B. 543,64 Pixel hoch, die
+// Grafikkarte zeichnet aber nur 543 – der Browser müsste das fertige 3D-Bild minimal
+// strecken, und dabei wird jedes Pixel leicht verwischt. Die Fläche ist dadurch höchstens
+// einen Bildschirmpixel kleiner als der Bereich (nicht sichtbar).
 // =============================================================================
 
 import { useFrame } from '@react-three/fiber'
@@ -17,9 +23,15 @@ export default function CanvasSize() {
   useFrame((state) => {
     // Bereich, den die Zeichenfläche ausfüllen soll (Hülle von React Three Fiber)
     const box = state.gl.domElement.parentElement.getBoundingClientRect()
-    const { width, height, top, left } = state.size
-    if (Math.abs(box.width - width) > 0.5 || Math.abs(box.height - height) > 0.5) {
-      state.setSize(box.width, box.height, top, left)
+    const dpr = state.gl.getPixelRatio()
+    // auf ganze Bildschirmpixel abrunden (+ winziger Zuschlag gegen Rundungsfehler beim
+    // Zurückrechnen, damit Three.js wieder genau diese Pixelzahl erhält)
+    const snap = (cssPixels) => (Math.floor(cssPixels * dpr) + 1e-6) / dpr
+    const width = snap(box.width)
+    const height = snap(box.height)
+    const { size } = state
+    if (size.width !== width || size.height !== height) {
+      state.setSize(width, height, size.top, size.left)
     }
   }, FRAME_ORDER.size)
 
