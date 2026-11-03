@@ -4,11 +4,12 @@
 // nur im Bild zu sehen – Einblendungen verändern einzelne Pixel, ein Bildvergleich wäre unzuverlässig.
 
 import { test, expect } from '@playwright/test'
+import { waitUntilReady } from './ready.js'
 
 // Zwei Bilder der Zeichenfläche im Abstand von einer Sekunde
 async function twoFrames(page) {
   await page.goto('/')
-  await expect(page.locator('.loading')).toHaveCount(0, { timeout: 30000 })
+  await waitUntilReady(page)
   await page.waitForTimeout(1500)
   const canvas = page.locator('canvas')
   const first = await canvas.screenshot()

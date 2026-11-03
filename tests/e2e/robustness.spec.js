@@ -3,6 +3,7 @@
 // Geprüft wird nur, was Besucher sehen: Meldung, Texte, Navigation.
 
 import { test, expect } from '@playwright/test'
+import { waitUntilReady } from './ready.js'
 
 test('fehlt das 3D-Modell, erscheint eine Meldung – Texte und Navigation bleiben', async ({ page }) => {
   await page.route('**/3D_MIR.glb', (route) => route.abort())
@@ -22,7 +23,7 @@ test('fehlt das 3D-Modell, erscheint eine Meldung – Texte und Navigation bleib
 test('WebGL-Kontextverlust: Meldung, die beim Wiederherstellen verschwindet', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('canvas')).toBeVisible()
-  await expect(page.locator('.loading')).toHaveCount(0, { timeout: 30000 })
+  await waitUntilReady(page)
 
   // Kontext absichtlich verlieren (Erweiterung WEBGL_lose_context)
   await page.evaluate(() => {
@@ -40,7 +41,7 @@ test('WebGL-Kontextverlust: Meldung, die beim Wiederherstellen verschwindet', as
 
 test('WebGL-Kontextverlust: „3D-Ansicht neu starten“ baut die Zeichenfläche neu auf', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.loading')).toHaveCount(0, { timeout: 30000 })
+  await waitUntilReady(page)
   await page.evaluate(() => {
     const canvas = document.querySelector('canvas')
     const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl')
@@ -50,7 +51,7 @@ test('WebGL-Kontextverlust: „3D-Ansicht neu starten“ baut die Zeichenfläche
 
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.locator('canvas')).toHaveCount(1)
-  await expect(page.locator('.loading')).toHaveCount(0, { timeout: 30000 })
+  await waitUntilReady(page)
 })
 
 // Abschnitt per Tastatur wechseln (Fokus vorher von Knöpfen nehmen – dort sind Pfeiltasten gesperrt)
@@ -78,7 +79,7 @@ test('fehlende Surround-Datei: Hinweis statt endlosem Warten, Boxen bleiben bedi
   await page.route('**/mir_soundsystem.wav', (route) => route.fulfill({ status: 404, body: 'nicht gefunden' }))
   page.on('console', () => {})
   await page.goto('/')
-  await expect(page.locator('.loading')).toHaveCount(0, { timeout: 30000 })
+  await waitUntilReady(page)
   await next(page)
   await next(page)
   // Ton freischalten (Browser erlauben Ton erst nach einem Klick)

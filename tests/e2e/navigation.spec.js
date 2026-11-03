@@ -2,10 +2,11 @@
 // direkt in einen Abschnitt springen, Name beim Hover, Bedienung per Tastatur.
 
 import { test, expect } from '@playwright/test'
+import { waitUntilReady } from './ready.js'
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.loading')).toHaveCount(0, { timeout: 30000 })
+  await waitUntilReady(page)
 })
 
 const nav = (page) => page.getByRole('navigation', { name: 'Abschnitte' })

@@ -6,7 +6,7 @@ const PORT = 4173
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 90_000, // 3D-Modell und Medien laden; WebGL läuft im Test per Software (langsamer)
+  timeout: 240_000, // Vorladen aller Medien + Shader vorwärmen; WebGL läuft im Test per Software (langsam)
   retries: 0,
   // Nacheinander statt parallel: Jeder Test rechnet 3D per Software (SwiftShader).
   // Mehrere gleichzeitig überlasten den Rechner, dann laufen Wartezeiten ab.

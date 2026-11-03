@@ -3,10 +3,11 @@
 // sonst rutscht das Modell zur Seite und springt am Ende zurück (siehe scene/CanvasSize.jsx).
 
 import { test, expect } from '@playwright/test'
+import { waitUntilReady } from './ready.js'
 
 test('Zeichenfläche folgt dem Modellbereich in jedem Bild (kein seitliches Springen)', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.loading')).toHaveCount(0, { timeout: 30000 })
+  await waitUntilReady(page)
   await page.waitForTimeout(2000)
 
   for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) {
@@ -45,7 +46,7 @@ for (const [scale, width] of [[1, 1283], [1.25, 1366], [1.5, 1537]]) {
 
     test('3D-Bild wird ohne Strecken angezeigt (scharf)', async ({ page }) => {
       await page.goto('/')
-      await expect(page.locator('.loading')).toHaveCount(0, { timeout: 60000 })
+      await waitUntilReady(page)
       const canvas = await page.evaluate(() => {
         const c = document.querySelector('.model-area canvas')
         const rect = c.getBoundingClientRect()
