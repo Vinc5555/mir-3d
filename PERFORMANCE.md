@@ -36,4 +36,18 @@ schlecht (etwa 10 Bilder/s), aussagekräftig sind die Ausreißer.
 - **Befund:** Die großen Hänger entstehen beim ersten Anzeigen eines Panoramas (entpacken,
   hochladen, verkleinern im laufenden Bild). Beim zweiten Besuch ist der Hänger weg.
 
-**Rechner mit Intel UHD 620 (Chrome):** steht noch aus.
+**Rechner mit Intel UHD 620 (Chrome, Produktions-Build, 03.11.2026)** – der realistische Maßstab:
+
+| Wechsel | Ø Bilder/s | längstes Bild | längster Long Task |
+|---|---|---|---|
+| → Konzept (erster Besuch) | 60 | 33 ms | – |
+| → Soundsystem (erster Besuch) | 57 | 150 ms | 154 ms |
+| → Visuell (erster Besuch) | **5** | **3.050 ms** | **1.901 ms** |
+| → taktile Wahrnehmung (erster Besuch) | 41 | 400 ms | 392 ms |
+| → Geruchsausgabe (erster Besuch) | 56 | 117 ms | 127 ms |
+| → Startseite | 58 | 100 ms | – |
+| → Konzept (zweiter Besuch) | 60 | 17 ms | – |
+
+- Grundsätzlich flüssig (57–60 Bilder/s). Die Rucke entstehen nur beim **ersten** Besuch eines Abschnitts.
+- Der große Bremser ist das erste Anzeigen des Wald-Panoramas (8192 px): **3 s Standbild**.
+- 3D-Ansicht steht nach 3,7 s. 21 Long Tasks seit Seitenstart, der längste 2,2 s.
