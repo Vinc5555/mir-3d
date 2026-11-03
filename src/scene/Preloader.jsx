@@ -10,6 +10,8 @@
 //           auf die Grafikkarte hochladen (initTexture, inkl. Bildstufen)
 //   Video – laden bis zum Standbild und hochladen
 //   Sound – laden und dekodieren (geht auch, solange noch kein Ton erlaubt ist)
+// Zum Schluss werden die Shader vorgewärmt (scene/lib/warmShaders.js), damit beim
+// ersten Leuchten, Bild, Video oder Raumlicht nichts mehr übersetzt werden muss.
 // Alles nutzt dieselben Zwischenspeicher wie später die Anzeige – nichts wird doppelt
 // geladen. Schlägt eine Datei fehl, geht es mit den anderen weiter; sichtbar gemeldet
 // wird der Fehler, wenn die Datei gebraucht wird (wie bisher).
@@ -24,14 +26,17 @@ import { SPEAKER_SOUND, SURROUND_SOUND } from '../config/sounds.js'
 import { prefetchSound } from '../spatialSound.js'
 import { useStore } from '../store/useStore.js'
 import { hueColorsFor } from './lib/hueColors.js'
+import { warmShaders } from './lib/warmShaders.js'
 import { loadProjection } from './lib/projections.js'
 import { useModel } from './useModel.js'
 
 const PRELOAD_TIMEOUT = 15000 // ms – spätestens dann erscheint das Modell
 
 export default function Preloader() {
-  const { wallMaterial } = useModel()
+  const { wallMaterial, parts } = useModel()
   const gl = useThree((state) => state.gl)
+  const scene = useThree((state) => state.scene)
+  const camera = useThree((state) => state.camera)
 
   useEffect(() => {
     let cancelled = false
@@ -42,8 +47,11 @@ export default function Preloader() {
     const done = () => !cancelled && useStore.setState((s) => ({ preloadDone: s.preloadDone + 1 }))
     const warn = (error) => console.warn('Vorladen fehlgeschlagen (wird beim Anzeigen erneut versucht):', error)
 
+    const samples = { image: null, video: null } // je eine fertige Textur fürs Vorwärmen
     const prepare = async (entry) => {
       const texture = await loadProjection(entry, wallMaterial.userData)
+      if (texture.isVideoTexture) samples.video ??= texture
+      else samples.image ??= texture
       if (!texture.isVideoTexture) {
         await texture.image.decode?.() // im Hintergrund entpacken statt beim ersten Zeichnen
         hueColorsFor(texture) // Hue-Farben vorberechnen (zwischengespeichert)
@@ -54,14 +62,14 @@ export default function Preloader() {
     const all = Promise.all([
       ...entries.map((entry) => prepare(entry).catch(warn).finally(done)),
       ...sounds.map((url) => prefetchSound(url).catch(warn).finally(done)),
-    ])
+    ]).then(() => !cancelled && warmShaders(gl, scene, camera, { parts, wallMaterial, ...samples }))
     const timeout = new Promise((resolve) => setTimeout(resolve, PRELOAD_TIMEOUT))
     Promise.race([all, timeout]).then(() => !cancelled && useStore.setState({ mediaReady: true }))
 
     return () => {
       cancelled = true
     }
-  }, [gl, wallMaterial])
+  }, [gl, scene, camera, wallMaterial, parts])
 
   return null
 }

@@ -9,18 +9,15 @@
 // =============================================================================
 
 import { useFrame, useThree } from '@react-three/fiber'
-import { AdditiveBlending, DoubleSide, MathUtils, Mesh, MeshBasicMaterial, RingGeometry, Vector3 } from 'three'
-import { HIGHLIGHT_COLOR } from '../../config/look.js'
+import { MathUtils, Vector3 } from 'three'
 import { useStore } from '../../store/useStore.js'
+import { createWave } from './effectObjects.js'
 import { useEffectPool } from './useEffectPool.js'
 
 const WAVE_COUNT = 3 // Bögen pro Klick
 const WAVE_GAP = 0.18 // Sekunden zwischen den Bögen
 const WAVE_LIFE = 1.1 // Lebensdauer eines Bogens in Sekunden
 const WAVE_MAX_RADIUS = 1.4 // Endgröße eines Bogens in Metern
-const WAVE_ARC = MathUtils.degToRad(110) // Öffnungswinkel eines Bogens
-// Ein Ringstück um die x-Achse herum (wird pro Bogen gedreht und skaliert)
-const WAVE_GEOMETRY = new RingGeometry(0.88, 1, 32, 1, -WAVE_ARC / 2, WAVE_ARC)
 
 // Hilfsvektoren für die Bildschirm-Projektion (einmal angelegt, pro Bild wiederverwendet)
 const a = new Vector3()
@@ -39,18 +36,7 @@ export default function SoundWaves() {
         const origin = new Vector3().fromArray(ping.origin)
         const target = new Vector3().fromArray(ping.target)
         for (let i = 0; i < WAVE_COUNT; i++) {
-          const material = new MeshBasicMaterial({
-            color: HIGHLIGHT_COLOR,
-            transparent: true,
-            opacity: 0,
-            blending: AdditiveBlending,
-            depthWrite: false,
-            toneMapped: false,
-            side: DoubleSide,
-          })
-          const mesh = new Mesh(WAVE_GEOMETRY, material)
-          mesh.renderOrder = 12
-          pool.add(mesh, ping.time + i * WAVE_GAP, { origin, target })
+          pool.add(createWave(), ping.time + i * WAVE_GAP, { origin, target })
         }
       }
       takeSpeakerPings()

@@ -73,4 +73,28 @@ nach 15 s.
 - Nebenwirkung: Die Browser-Tests warten jeweils auf das vollständige Vorbereiten und dauern
   im Testbrowser jetzt etwa 9 statt 3 Minuten.
 
-**Rechner mit Intel UHD 620:** steht noch aus.
+**Rechner mit Intel UHD 620** (03.11.2026, mit Zeitmessung pro Bild):
+
+| Panoramabreite | vorbereitet nach | Wald: Entpacken / Hochladen | → Visuell (erster Besuch) | Schärfe (Urteil) |
+|---|---|---|---|---|
+| 8192 px (Original) | 13,6 s | 7,0 s / 1,6 s | 417 ms | passt |
+| 6144 px (Test) | 11,0 s | 4,1 s / 0,8 s | 200 ms | ausreichend, weicher |
+| 4096 px (Test) | 7,3 s | 2,3 s / 0,5 s | – | sehr weich |
+
+- Die meiste Zeit kostet das **Entpacken** der großen Bilder, und zwar nacheinander. Das Hochladen ist kleiner.
+- **Entscheidung:** Die Panoramen bleiben bei **8192 px**, Schärfe geht vor (die Wartezeit ist zweitrangig).
+  Beurteilt nach dem Schärfe-Fix (vorher war das 3D-Bild durch krumme Pixelmaße leicht verwischt).
+
+## Baustein: Shader vorwärmen
+
+`src/scene/lib/warmShaders.js` läuft am Ende des Vorladens. Alle Material-Varianten, die
+später vorkommen, werden einmal eingestellt, übersetzt (`renderer.compile`) und zurückgestellt:
+farbiges Raumlicht aus/an, Wände ohne Bild/mit Bild/mit Video, jeweils mit und ohne
+Farbumrechnung (auch der Zwischenzustand beim Einblenden), Boxen/Beamer/Platte normal und
+leuchtend, Schallbogen und Duftschwade (`effects/effectObjects.js`).
+
+**Prüfung über die Zahl der übersetzten Shader-Programme** (`renderer.info.programs`):
+nach dem Laden 42. Beim Durchklicken aller Abschnitte, Hue Lights, Szenenwechsel und Duft
+kommt **kein** neues Programm mehr dazu. Vor der Korrektur des Zwischenzustands kamen beim
+ersten Besuch von Visuell und Taktil noch je 2 dazu, ohne Vorwärmen deutlich mehr.
+Der Testbrowser rechnet ohne Grafikkarte, deshalb ist die Bildzeit dort kein Maßstab für diesen Baustein.
