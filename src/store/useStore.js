@@ -233,6 +233,13 @@ const selectInSequence = (s) => s.sequence?.section === selectSection(s).id
 // Bild/Video auf den Leinwänden: während der Abfolge deren Bild, sonst die gewählte Szene
 export const selectProjection = (s) => (selectInSequence(s) && s.sequenceView.scene) || selectBaseProjection(s)
 
+// Sichtbarkeit des Bildes (0 … 1), solange die Abfolge sie vorgibt, sonst null
+export const selectSequenceScreen = (s) => {
+  if (!selectInSequence(s) || s.sequenceView.screenTo === null) return null
+  const { screenFrom, screenTo } = s.sequenceView
+  return screenFrom + (screenTo - screenFrom) * s.sequenceMix
+}
+
 // Raumgefühl der Abfolge: Name des Ziels (aus CLIMATES) bzw. des Ausgangs, sonst null.
 // Dazwischen mischt sequenceMix.
 export const selectClimateTo = (s) => (selectInSequence(s) ? s.sequenceView.climateTo : null)

@@ -11,6 +11,10 @@
 // ein. In Abschnitten mit Hervorhebung erscheint das Bild erst, wenn das 3x
 // Pulsieren vorbei ist – erst die Platte/Beamer, dann die Leinwand.
 //
+// In der Abfolge nach dem Video gibt stattdessen deren Timeline die Sichtbarkeit vor
+// (selectSequenceScreen): Getauscht wird sofort, und die Wände bleiben ohne Bild dunkel,
+// statt zur hellen Wandfarbe zurückzukehren – Video und Wüste blenden über Schwarz.
+//
 // Braucht: Wand-Material (useModel), Store (aktuelle Szene, Beginn der Hervorhebung).
 // Schreibt in den Store: imageShow (Sichtbarkeit des Bildes, für die Hue Lights).
 // =============================================================================
@@ -20,7 +24,7 @@ import { useFrame } from '@react-three/fiber'
 import { Color } from 'three'
 import { sceneEntry } from '../config/scenes.js'
 import { PULSE_COUNT, PULSE_PERIOD } from '../config/look.js'
-import { selectProjection, selectSection, useStore } from '../store/useStore.js'
+import { selectProjection, selectSection, selectSequenceScreen, useStore } from '../store/useStore.js'
 import { FRAME_ORDER } from './frameOrder.js'
 import { hueColorsFor } from './lib/hueColors.js'
 import { projectionError } from './lib/mediaNames.js'
@@ -74,10 +78,11 @@ export default function Screens() {
   useFrame((state, delta) => {
     const store = useStore.getState()
     const s = screen.current
+    const sequenceScreen = selectSequenceScreen(store) // null = keine Vorgabe der Abfolge
 
     // Tauschen, sobald das alte Bild ausgeblendet ist (oder noch keins da war)
     const swapping = s.pending && s.pending !== wallMaterial.emissiveMap
-    if (swapping && (s.show < 0.02 || !wallMaterial.emissiveMap)) {
+    if (swapping && (sequenceScreen !== null || s.show < 0.02 || !wallMaterial.emissiveMap)) {
       setProjection(wallMaterial, s.pending)
       s.pending = null
     } else if (!swapping) {
@@ -93,8 +98,8 @@ export default function Screens() {
     // Grundfarbe → schwarz, damit nur das Bild zu sehen ist; toneMapped = false für
     // unverfälschte Farben (nur solange das Bild sichtbar ist)
     const visible = showImage && wallMaterial.emissiveMap && !s.pending
-    s.show = fade(s.show, visible, visible ? IMAGE_FADE_IN : IMAGE_FADE_OUT, delta)
-    wallMaterial.color.copy(wallMaterial.userData.baseColor).lerp(BLACK, s.show)
+    s.show = sequenceScreen ?? fade(s.show, visible, visible ? IMAGE_FADE_IN : IMAGE_FADE_OUT, delta)
+    wallMaterial.color.copy(wallMaterial.userData.baseColor).lerp(BLACK, sequenceScreen === null ? s.show : 1)
     wallMaterial.emissiveIntensity = s.show
     const toneMapped = s.show < 0.001
     if (wallMaterial.toneMapped !== toneMapped) {
