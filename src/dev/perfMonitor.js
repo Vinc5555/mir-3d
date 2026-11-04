@@ -8,6 +8,8 @@
 // Sekunde sind das ~16,7 ms; dauert ein Bild länger als 50 ms, sieht man einen
 // Hänger. Nach jedem Abschnittswechsel und jedem Szenenwechsel ("Szene"-Button)
 // wird 3 Sekunden lang aufgezeichnet und das Ergebnis in die Konsole geschrieben.
+// Video und Abfolge danach (Wüste, Winter) werden länger aufgezeichnet, bis zum
+// nächsten Schritt – sie laufen ja von selbst weiter.
 // Zusätzlich: lange Aufgaben im Hauptthread (Long Tasks, > 50 ms) und die Zeit
 // bis die 3D-Ansicht steht.
 //
@@ -19,12 +21,13 @@ import { sections } from '../config/sections.js'
 import { useStore } from '../store/useStore.js'
 
 const WINDOW_MS = 3000 // so lange nach einem Wechsel aufzeichnen
+const LONG_WINDOW_MS = 20000 // Video/Abfolge: höchstens so lange (der nächste Schritt beendet früher)
 const HITCH_MS = 50 // ab dieser Bildzeit gilt ein Bild als sichtbarer Hänger
 const SLOW_MS = 33 // ab dieser Bildzeit fällt die Bildrate unter 30 pro Sekunde
 
 const results = []
 const visited = new Set([0])
-let recording = null // laufende Aufzeichnung { label, start, frames, longTasks }
+let recording = null // laufende Aufzeichnung { label, start, windowMs, frames, longTasks }
 let lastFrame = performance.now()
 
 // Bildzeiten messen (unabhängig von der 3D-Szene)
@@ -33,7 +36,7 @@ function onFrame(now) {
   lastFrame = now
   if (recording) {
     recording.frames.push(duration)
-    if (now - recording.start > WINDOW_MS) finish()
+    if (now - recording.start > recording.windowMs) finish()
   }
   requestAnimationFrame(onFrame)
 }
@@ -52,9 +55,9 @@ try {
   // ältere Browser ohne Long-Task-Messung – Bildzeiten reichen dann
 }
 
-function start(label) {
+function start(label, windowMs = WINDOW_MS) {
   if (recording) finish()
-  recording = { label, start: performance.now(), frames: [], longTasks: [] }
+  recording = { label, start: performance.now(), windowMs, frames: [], longTasks: [] }
 }
 
 function finish() {
@@ -86,6 +89,14 @@ useStore.subscribe((state, prev) => {
     start(`→ ${section.title ?? section.navLabel}${first ? ' (erster Besuch)' : ''}`)
   } else if (state.sceneIndex !== prev.sceneIndex) {
     start(`Szene ${state.sceneIndex + 1} (${sections[state.sectionIndex].title})`)
+  } else if (state.videoSection && !prev.videoSection) {
+    start('Video läuft', LONG_WINDOW_MS)
+  } else if (state.sequenceView.scene && state.sequenceView.scene !== prev.sequenceView.scene) {
+    start(`Abfolge: Bild ${state.sequenceView.scene}`, LONG_WINDOW_MS)
+  } else if (state.sequenceView.climate && state.sequenceView.climate !== prev.sequenceView.climate) {
+    start(`Abfolge: Raumgefühl ${state.sequenceView.climate}`, LONG_WINDOW_MS)
+  } else if (!state.sequence && prev.sequence) {
+    start('Abfolge zu Ende (Rückflug)')
   }
   if (state.sceneReady && !prev.sceneReady) {
     console.log(`[perf] 3D-Ansicht steht nach ${Math.round(performance.now())} ms`)
