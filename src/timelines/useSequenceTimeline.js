@@ -9,15 +9,16 @@
 
 import { useEffect } from 'react'
 import { useStore } from '../store/useStore.js'
-import { createAfterSequence } from './videoSequence.js'
+import { createAfterSequence, sequencePhases } from './videoSequence.js'
 
 export function useSequenceTimeline() {
   const sequence = useStore((s) => s.sequence)
 
   useEffect(() => {
     if (!sequence) return
-    const { showInSequence, endSequence } = useStore.getState()
-    const timeline = createAfterSequence(sequence.steps, { show: showInSequence, end: endSequence })
+    const { showInSequence, setSequenceMix, endSequence } = useStore.getState()
+    const phases = sequencePhases(sequence.steps, sequence.fadeOut)
+    const timeline = createAfterSequence(phases, { show: showInSequence, setMix: setSequenceMix, end: endSequence })
     return () => timeline.kill()
   }, [sequence])
 }

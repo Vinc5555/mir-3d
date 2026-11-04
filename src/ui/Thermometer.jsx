@@ -1,16 +1,13 @@
 // -----------------------------------------------------------------------------
-// Thermometer: Röhre mit Kugel und Skala. Die Säule (level 0 = kalt … 1 = heiß)
-// gleitet weich zum neuen Wert (CSS-Übergang); die Farbe ergibt sich aus der
-// Temperatur (kalt = blau … heiß = rot).
-// Beim Erscheinen startet die Säule bei THERMO_START und steigt/fällt dann zum
-// eigentlichen Wert – so sieht man die Temperatur steigen.
+// Thermometer: Röhre mit Kugel und Skala. Die Säule (level 0 = kalt … 1 = heiß) und
+// ihre Farbe (kalt = blau … heiß = rot) folgen direkt der Temperatur im Store – ohne
+// eigenen CSS-Übergang, damit sie exakt parallel zu Bild und Raumgefühl laufen.
+// Der Wert ändert sich pro Bild, deshalb liest ihn nur diese kleine Komponente.
 // transformBox/transformOrigin: Die Säule wächst von unten nach oben.
 // -----------------------------------------------------------------------------
 
-import { useEffect, useState } from 'react'
 import { THERMO_COLD, THERMO_HOT } from '../config/scenes.js'
-
-const THERMO_START = 0.35
+import { selectTemperature, useStore } from '../store/useStore.js'
 
 // Zwei Hex-Farben mischen (t = 0 → a, t = 1 → b)
 function mixColors(a, b, t) {
@@ -19,15 +16,9 @@ function mixColors(a, b, t) {
   return `rgb(${ca.map((v, i) => Math.round(v + (cb[i] - v) * t)).join(', ')})`
 }
 
-export default function Thermometer({ level }) {
-  const [shown, setShown] = useState(THERMO_START)
-  // kurz nach dem Erscheinen bzw. bei jeder Änderung zum Zielwert gleiten
-  // (setTimeout: das Startbild muss erst einmal gezeichnet sein, sonst gibt es keinen Übergang)
-  useEffect(() => {
-    const timer = setTimeout(() => setShown(level), 60)
-    return () => clearTimeout(timer)
-  }, [level])
-  const fill = { fill: mixColors(THERMO_COLD, THERMO_HOT, shown), transition: 'fill 2.5s ease' }
+export default function Thermometer() {
+  const level = useStore(selectTemperature) ?? 0
+  const fill = { fill: mixColors(THERMO_COLD, THERMO_HOT, level) }
   return (
     <div className="thermometer" role="img" aria-label={`Temperatur ${Math.round(level * 100)} %`}>
       <svg viewBox="0 0 64 128" width="64">
@@ -45,10 +36,9 @@ export default function Thermometer({ level }) {
           rx="4"
           style={{
             ...fill,
-            transform: `scaleY(${shown})`,
+            transform: `scaleY(${level})`,
             transformBox: 'fill-box',
             transformOrigin: '50% 100%',
-            transition: 'transform 2.5s ease, fill 2.5s ease',
           }}
         />
         {/* Skala */}

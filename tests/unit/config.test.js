@@ -74,7 +74,8 @@ describe('Abfolgen nach Videos (after) sind vollständig', () => {
         expect(step.temperature).toBeGreaterThanOrEqual(0)
         expect(step.temperature).toBeLessThanOrEqual(1)
       }
-      expect(step.duration).toBeGreaterThan(0)
+      expect(step.transition).toBeGreaterThan(0)
+      expect(step.hold).toBeGreaterThanOrEqual(0)
     }
   })
 })

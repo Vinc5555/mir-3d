@@ -22,7 +22,16 @@ import { CLIMATES, isVideoScene, sceneEntry } from '../config/scenes.js'
 const reducedMotionQuery = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null
 
 // Anfangszustand der Abfolge nach dem Video: noch nichts sichtbar
-const EMPTY_VIEW = { scene: null, climate: null, temperature: null }
+const EMPTY_VIEW = {
+  scene: null,
+  fading: false,
+  screenFrom: null,
+  screenTo: null,
+  temperatureFrom: null,
+  temperatureTo: null,
+  climateFrom: null,
+  climateTo: null,
+}
 
 export const useStore = create((set, get) => ({
   // --- Navigation ---------------------------------------------------------
@@ -80,14 +89,15 @@ export const useStore = create((set, get) => ({
   // ('free'). Sonst fliegt sie – falls automatisch eingeflogen – wieder zurück.
   videoEnded: () =>
     set((s) => {
-      const after = sceneEntry(selectBaseProjection(s))?.after
+      const entry = sceneEntry(selectBaseProjection(s))
+      const after = entry?.after
       const cinematic = s.immersiveMode === 'cinematic'
       if (after?.length) {
         return {
           videoSection: null,
           rumbling: false,
           sequenceView: EMPTY_VIEW,
-          sequence: { section: selectSection(s).id, steps: after },
+          sequence: { section: selectSection(s).id, steps: after, fadeOut: entry.afterFadeOut ?? 0 },
           immersiveMode: cinematic ? 'free' : s.immersiveMode,
         }
       }
@@ -95,15 +105,18 @@ export const useStore = create((set, get) => ({
     }),
 
   // --- Abfolge nach einem Video (scenes.js: after), z.B. Wüste → Winter ----
-  //   sequence     = { section, steps } – in welchem Abschnitt, welche Schritte
-  //   sequenceView = was gerade sichtbar ist: Bild, Raumgefühl, Temperatur. Wird pro
-  //                  Schritt zeitversetzt gesetzt (sceneDelay, climateDelay, …).
+  //   sequence     = { section, steps, fadeOut } – in welchem Abschnitt, welche Schritte
+  //   sequenceView = aktueller Übergang: wovon wohin sich Bild, Raumgefühl und
+  //                  Temperatur ändern (siehe sequencePhases)
+  //   sequenceMix  = Fortschritt dieses Übergangs 0 … 1 (pro Bild, gemeinsam für alle)
   // Wechselt man den Abschnitt, wird sie abgebrochen (goToSection).
   // Den zeitlichen Ablauf steuert eine GSAP-Timeline (timelines/useSequenceTimeline.js).
   sequence: null,
   sequenceView: EMPTY_VIEW,
-  // Teil der Anzeige ändern, z.B. { climate: 'warm' }
-  showInSequence: (change) => set((s) => ({ sequenceView: { ...s.sequenceView, ...change } })),
+  sequenceMix: 0,
+  // Nächsten Übergang beginnen
+  showInSequence: (view) => set({ sequenceView: { ...EMPTY_VIEW, ...view }, sequenceMix: 0 }),
+  setSequenceMix: (sequenceMix) => set({ sequenceMix }),
   // Ende der Abfolge – alles vorbei, die Kamera fliegt aus dem Raum
   endSequence: () => set({ sequence: null, sequenceView: EMPTY_VIEW, immersiveMode: null }),
 
@@ -222,13 +235,22 @@ export const selectProjection = (s) => (selectInSequence(s) && s.sequenceView.sc
 
 // Raumgefühl der Abfolge als Farben { top, bottom, light } aus CLIMATES, sonst null
 export const selectClimate = (s) =>
-  selectInSequence(s) && s.sequenceView.climate ? CLIMATES[s.sequenceView.climate] : null
+  selectInSequence(s) && s.sequenceView.climateTo ? CLIMATES[s.sequenceView.climateTo] : null
 
-// Temperatur der Abfolge (0 = kalt … 1 = heiß), null = kein Thermometer
-export const selectTemperature = (s) => (selectInSequence(s) ? s.sequenceView.temperature : null)
+// Aktuelle Temperatur der Abfolge (0 = kalt … 1 = heiß), null = kein Thermometer.
+// Ändert sich pro Bild – nur dort lesen, wo sie angezeigt wird (siehe selectThermometerOn).
+export const selectTemperature = (s) => {
+  if (!selectInSequence(s) || s.sequenceView.temperatureTo === null) return null
+  const { temperatureFrom, temperatureTo } = s.sequenceView
+  return temperatureFrom + (temperatureTo - temperatureFrom) * s.sequenceMix
+}
 
-// Ist die aktuelle Szene ein Video?
-export const selectHasVideo = (s) => isVideoScene(selectProjection(s))
+// Wird das Thermometer gezeigt?
+export const selectThermometerOn = (s) => selectTemperature(s) !== null
+
+// Ist die aktuelle Szene ein Video? Während der Abfolge nicht – auch nicht, solange
+// das angehaltene Video noch ausblendet (dort gibt es nichts mehr abzuspielen).
+export const selectHasVideo = (s) => !selectInSequence(s) && isVideoScene(selectProjection(s))
 
 // Läuft das Video? Nur in dem Abschnitt, in dem es gestartet wurde
 export const selectVideoPlaying = (s) => selectHasVideo(s) && s.videoSection === selectSection(s).id

@@ -9,7 +9,7 @@
 //     alles synchron, auch wenn das Video kurz puffert oder pausiert wird.
 //  B) Nach dem Video läuft die Abfolge (scenes.js: after) auf der GSAP-Uhr, die von
 //     der Uhr der 3D-Szene weitergestellt wird (TimelineClock).
-// Zeitpunkte und Verzögerungen kommen aus config/scenes.js.
+// Zeitpunkte und Dauern kommen aus config/scenes.js.
 // =============================================================================
 
 import { gsap } from 'gsap'
@@ -17,6 +17,8 @@ import { gsap } from 'gsap'
 // So lange (Sekunden Video) sieht man nach Beginn der Vibration (Rakete im Bild,
 // vibrateFrom) von außen die Platte wackeln, bevor die Kamera in den Raum fliegt
 export const FLY_IN_DELAY = 2
+
+const TRANSITION_EASE = 'sine.inOut' // sanfter Anfang und sanftes Ende aller Übergänge
 
 // Phase A: Wegmarken im Video. Rückgabe: angehaltene Timeline (Zeit = Videozeit).
 //   vibrateFrom                → onRumble (Vibration an, Szenen-Sound)
@@ -39,21 +41,52 @@ export function syncVideoCues(cues, videoTime) {
   else cues.time(videoTime)
 }
 
-// Phase B: Abfolge nach dem Video. Pro Schritt werden Bild, Raumgefühl und
-// Temperatur jeweils nach ihrer Verzögerung gezeigt (show); nach der Dauer des
-// Schritts beginnt der nächste. Nach dem letzten ist alles vorbei (end).
-// Rückgabe: die laufende Timeline (zum Abbrechen mit .kill()).
-export function createAfterSequence(steps, { show, end }) {
-  const sequence = gsap.timeline()
-  let stepStart = 0
+// Phase B: Abfolge nach dem Video in Abschnitte zerlegen. Zuerst blendet das Video aus,
+// danach kommt pro Schritt ein Übergang. Jeder Abschnitt beschreibt mit view, wovon
+// wohin sich Bild, Temperatur und Raumgefühl ändern (Rechnung ohne Zeitablauf, getestet).
+//   screenFrom/To = Sichtbarkeit des Bildes auf den Wänden (0 … 1)
+//   fading        = das bisherige Bild überblendet (statt erst aus-, dann einzublenden)
+export function sequencePhases(steps, videoFadeOut = 0) {
+  const phases = [{ duration: videoFadeOut, hold: 0, view: { screenFrom: 1, screenTo: 0 } }]
+  let previous = null
   for (const step of steps) {
-    if (step.scene) sequence.call(show, [{ scene: step.scene }], stepStart + (step.sceneDelay ?? 0))
-    if (step.climate) sequence.call(show, [{ climate: step.climate }], stepStart + (step.climateDelay ?? 0))
-    if (step.temperature !== undefined) {
-      sequence.call(show, [{ temperature: step.temperature }], stepStart + (step.temperatureDelay ?? 0))
-    }
-    stepStart += step.duration
+    phases.push({
+      duration: step.transition,
+      hold: step.hold,
+      view: {
+        scene: step.scene,
+        fading: Boolean(previous),
+        screenFrom: previous ? 1 : 0,
+        screenTo: 1,
+        temperatureFrom: previous?.temperature ?? step.temperatureFrom ?? step.temperature,
+        temperatureTo: step.temperature,
+        climateFrom: previous?.climate ?? null,
+        climateTo: step.climate,
+      },
+    })
+    previous = step
   }
-  sequence.call(end, null, stepStart)
+  return phases
+}
+
+// Phase B ablaufen lassen: Jeder Abschnitt zeigt seine view (show) und zählt EINEN
+// Fortschritt von 0 bis 1 (setMix). Bild, Thermometer und Raumgefühl lesen alle diesen
+// Wert und laufen deshalb exakt parallel. Danach ist alles vorbei (end).
+// Rückgabe: die laufende Timeline (zum Abbrechen mit .kill()).
+export function createAfterSequence(phases, { show, setMix, end }) {
+  const sequence = gsap.timeline()
+  const progress = { mix: 0 }
+  let at = 0
+  for (const { duration, hold, view } of phases) {
+    sequence.call(show, [view], at)
+    sequence.fromTo(
+      progress,
+      { mix: 0 },
+      { mix: 1, duration, ease: TRANSITION_EASE, immediateRender: false, onUpdate: () => setMix(progress.mix) },
+      at,
+    )
+    at += duration + hold
+  }
+  sequence.call(end, null, at)
   return sequence
 }

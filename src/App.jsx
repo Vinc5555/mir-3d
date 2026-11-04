@@ -10,7 +10,7 @@
 
 import './App.css'
 import { lazy, Suspense } from 'react'
-import { selectSection, selectTemperature, useStore } from './store/useStore.js'
+import { selectSection, selectThermometerOn, useStore } from './store/useStore.js'
 import { useSequenceTimeline } from './timelines/useSequenceTimeline.js'
 import { useSectionNavigation } from './useSectionNavigation.js'
 import BrandTitle from './ui/BrandTitle.jsx'
@@ -49,7 +49,7 @@ export default function App() {
   // Video endet, und bricht beim Abschnittswechsel ab (timelines/useSequenceTimeline.js).
   // Den Einflug beim Video steuert die Wegmarken-Timeline des Videos (ScreenVideo).
   useSequenceTimeline()
-  const temperature = useStore(selectTemperature)
+  const thermometerOn = useStore(selectThermometerOn)
   // Neustart der 3D-Ansicht (nach WebGL-Kontextverlust): neuer key = neue Zeichenfläche
   const sceneKey = useStore((s) => s.sceneKey)
   // Modell erst zeigen, wenn es steht UND Bilder/Medien vorbereitet sind (Preloader)
@@ -78,7 +78,7 @@ export default function App() {
         <ContextLostMessage />
 
         {/* Thermometer während der Abfolge (erscheint mit dem ersten Temperaturwert) */}
-        {temperature !== null && <Thermometer level={temperature} />}
+        {thermometerOn && <Thermometer />}
       </div>
 
       {/* Zeile unter dem Modell (eigener Rasterbereich, überdeckt das Modell nie):

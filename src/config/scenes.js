@@ -21,13 +21,16 @@
 //       sound       – zusätzlicher Sound, der startet, sobald die Platte vibriert:
 //                     { src: Pfad, length: Dauer in s, fade: davon s Ausblenden am Ende }
 //                     Sein Bass verstärkt auch die Vibration der Platte.
+//       afterFadeOut – so lange (s) blendet das Video aus, bevor die Abfolge beginnt
 //       after       – Abfolge nach dem Video (bevor die Kamera herausfliegt). Liste von
-//                     Schritten; alle Zeiten in Sekunden ab Beginn des Schritts:
-//                       scene        – Bild auf den Leinwänden, ab sceneDelay
-//                       temperature  – Thermometer 0 (kalt) … 1 (heiß), ab temperatureDelay
-//                                      (beim ersten Wert erscheint das Thermometer)
-//                       climate      – Raumgefühl aus CLIMATES (Overlay + Licht), ab climateDelay
-//                       duration     – Dauer des Schritts
+//                     Schritten. Bild, Temperatur und Raumgefühl wechseln innerhalb eines
+//                     Schritts GLEICHZEITIG (eine gemeinsame Uhr):
+//                       scene           – Bild auf den Leinwänden
+//                       temperature     – Thermometer 0 (kalt) … 1 (heiß)
+//                       temperatureFrom – Startwert im ersten Schritt (Thermometer erscheint)
+//                       climate         – Raumgefühl aus CLIMATES (Overlay + Licht)
+//                       transition      – Dauer des Übergangs in Sekunden
+//                       hold            – so lange bleibt es danach unverändert stehen
 //                     Während der Abfolge kann man sich im Raum mit der Maus umschauen.
 //
 // Neue Szene: Datei nach public/scenes/ bzw. public/videos/ legen, hier mit asset()
@@ -63,14 +66,13 @@ export const PROJECTIONS = {
     // Startgeräusch: beginnt mit der Vibration, nach 15 s vorbei (die letzten 3 s leiser werdend).
     // Die MP3 ist auf 15,5 s gekürzt (genutzter Teil + Reserve) – bei längerem length neu kürzen!
     sound: { src: asset('sound/raketenstart.mp3'), length: 15, fade: 3 },
-    // Danach: Wärme → Kälte (je 10 s), dann fliegt die Kamera heraus
+    // Danach: Video blendet aus, dann Wärme → Kälte, dann fliegt die Kamera heraus
+    afterFadeOut: 1.5,
     after: [
-      // Wüste blendet langsam ein; nach 3 s erscheint das Thermometer, die Temperatur
-      // steigt und der Raum färbt sich rötlich
-      { scene: 'desert', temperature: 0.9, temperatureDelay: 3, climate: 'warm', climateDelay: 3, duration: 10 },
-      // Temperatur fällt sofort; sobald das Thermometer blau ist (≈ 2,5 s), erscheinen
-      // Winterbild und blaues Overlay
-      { scene: 'winter', sceneDelay: 2.5, temperature: 0.15, climate: 'cold', climateDelay: 2.5, duration: 10 },
+      // Wüste blendet ein, gleichzeitig steigt die Temperatur und der Raum wird warm
+      { scene: 'desert', temperatureFrom: 0.35, temperature: 0.9, climate: 'warm', transition: 4, hold: 4 },
+      // Winter überblendet die Wüste, gleichzeitig kühlen Thermometer und Raum ab
+      { scene: 'winter', temperature: 0.15, climate: 'cold', transition: 6, hold: 4 },
     ],
   },
 }

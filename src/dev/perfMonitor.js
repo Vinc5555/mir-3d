@@ -93,8 +93,6 @@ useStore.subscribe((state, prev) => {
     start('Video läuft', LONG_WINDOW_MS)
   } else if (state.sequenceView.scene && state.sequenceView.scene !== prev.sequenceView.scene) {
     start(`Abfolge: Bild ${state.sequenceView.scene}`, LONG_WINDOW_MS)
-  } else if (state.sequenceView.climate && state.sequenceView.climate !== prev.sequenceView.climate) {
-    start(`Abfolge: Raumgefühl ${state.sequenceView.climate}`, LONG_WINDOW_MS)
   } else if (!state.sequence && prev.sequence) {
     start('Abfolge zu Ende (Rückflug)')
   }
