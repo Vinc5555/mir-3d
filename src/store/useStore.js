@@ -240,6 +240,9 @@ export const selectSequenceScreen = (s) => {
   return screenFrom + (screenTo - screenFrom) * s.sequenceMix
 }
 
+// Deckkraft des bisherigen Bildes beim Überblenden (1 → 0), sonst null
+export const selectSequenceFade = (s) => (selectInSequence(s) && s.sequenceView.fading ? 1 - s.sequenceMix : null)
+
 // Raumgefühl der Abfolge: Name des Ziels (aus CLIMATES) bzw. des Ausgangs, sonst null.
 // Dazwischen mischt sequenceMix.
 export const selectClimateTo = (s) => (selectInSequence(s) ? s.sequenceView.climateTo : null)

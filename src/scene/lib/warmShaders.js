@@ -17,6 +17,7 @@
 // =============================================================================
 
 import { createPuff, createWave } from '../effects/effectObjects.js'
+import { createScreenLayer } from './screenLayer.js'
 
 // gl = Renderer, parts/wallMaterial aus useModel, images = alle fertig geladenen
 // Bild-Texturen, video = die Video-Textur (oder null)
@@ -29,7 +30,7 @@ export function warmShaders(gl, scene, camera, { parts, wallMaterial, images, vi
   }
 
   // Effekte, die erst beim Klick entstehen, mit denselben Materialien kurz dazunehmen
-  const extras = [createWave(), createPuff()]
+  const extras = [createWave(), createPuff(), createScreenLayer(wallMaterial.userData.geometry, image)]
   scene.add(...extras)
   // Unsichtbare Lichter (farbiges Raumlicht) zählen beim Übersetzen nicht mit – ihre
   // Anzahl gehört aber zum Programm: einmal ohne, einmal mit ihnen übersetzen

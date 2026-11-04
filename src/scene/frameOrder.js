@@ -20,6 +20,7 @@ export const FRAME_ORDER = {
   camera: -4, // Kamera: Einpassen, Ein-/Ausflug in den Raum, Umschauen
   speakers: -3, // Surround starten/verfolgen → welche Boxen gerade spielen
   highlights: -2, // Leuchten der Teile; legt den Beginn des Pulsierens fest
+  screenBlend: -1.5, // Überblendung übernimmt das bisherige Bild, bevor Screens tauscht
   screens: -1, // Wände und Bilder (blenden erst nach dem Pulsieren ein)
   // alle übrigen Komponenten: 0 (Standard) – sie lesen Drehteller, Kamera und Bilder
 }

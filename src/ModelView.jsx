@@ -24,6 +24,7 @@ import Speakers from './scene/Speakers.jsx'
 import Highlights from './scene/Highlights.jsx'
 import Walls from './scene/Walls.jsx'
 import Screens from './scene/Screens.jsx'
+import ScreenBlend from './scene/ScreenBlend.jsx'
 import ScreenVideo from './scene/ScreenVideo.jsx'
 import VideoAnalyzer from './scene/VideoAnalyzer.jsx'
 import Plate from './scene/Plate.jsx'
@@ -63,6 +64,7 @@ function MIR() {
       <Highlights />
       <Walls />
       <Screens />
+      <ScreenBlend />
       <ScreenVideo videoState={videoState} />
       <VideoAnalyzer videoState={videoState} />
       <Plate />

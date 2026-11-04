@@ -2,7 +2,14 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { sequencePhases } from '../../src/timelines/videoSequence.js'
-import { selectHasVideo, selectTemperature, selectThermometerOn, useStore } from '../../src/store/useStore.js'
+import {
+  selectHasVideo,
+  selectSequenceFade,
+  selectSequenceScreen,
+  selectTemperature,
+  selectThermometerOn,
+  useStore,
+} from '../../src/store/useStore.js'
 import { sections } from '../../src/config/sections.js'
 
 const STEPS = [
@@ -48,7 +55,7 @@ describe('sequencePhases', () => {
 describe('Werte aus dem gemeinsamen Fortschritt', () => {
   const taktil = sections.findIndex((section) => section.id === 'taktil')
   const { showInSequence, endSequence, goToSection } = useStore.getState()
-  const [, desert] = sequencePhases(STEPS, 1.5)
+  const [videoOut, desert, winter] = sequencePhases(STEPS, 1.5)
 
   const startSequence = () => {
     goToSection(taktil)
@@ -66,6 +73,28 @@ describe('Werte aus dem gemeinsamen Fortschritt', () => {
     useStore.setState({ sequenceMix: 0.5 })
     expect(selectTemperature(useStore.getState())).toBeCloseTo(0.625)
     expect(selectThermometerOn(useStore.getState())).toBe(true)
+  })
+
+  it('Video blendet aus: Sichtbarkeit fällt, nichts überblendet', () => {
+    startSequence()
+    showInSequence(videoOut.view)
+    useStore.setState({ sequenceMix: 0.25 })
+    expect(selectSequenceScreen(useStore.getState())).toBeCloseTo(0.75)
+    expect(selectSequenceFade(useStore.getState())).toBeNull()
+  })
+
+  it('Überblendung: Bild bleibt sichtbar, das bisherige wird durchlässiger', () => {
+    startSequence()
+    showInSequence(winter.view)
+    useStore.setState({ sequenceMix: 0.25 })
+    expect(selectSequenceScreen(useStore.getState())).toBe(1)
+    expect(selectSequenceFade(useStore.getState())).toBeCloseTo(0.75)
+  })
+
+  it('ohne Abfolge gibt sie nichts vor (andere Abschnitte bleiben unverändert)', () => {
+    goToSection(taktil)
+    expect(selectSequenceScreen(useStore.getState())).toBeNull()
+    expect(selectSequenceFade(useStore.getState())).toBeNull()
   })
 
   it('kein Thermometer, solange nur das Video ausblendet', () => {
