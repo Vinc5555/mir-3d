@@ -59,7 +59,8 @@ src/
 │   ├── Turntable.jsx            Drehteller: Drehung (Startseite) bzw. Ausrichtung je Ansicht
 │   ├── CameraRig.jsx            Kamera: Einpassen, Höhenwinkel/Zoom, Im-Raum, Umschauen
 │   ├── Walls.jsx                halbdurchlässige Wände
-│   ├── Screens.jsx              Bilder/Video auf den Leinwänden, Überblendung
+│   ├── Screens.jsx              Bilder/Video auf den Leinwänden, Aus-/Einblenden
+│   ├── ScreenBlend.jsx          zweite Bildschicht: Überblendung in der Abfolge
 │   ├── HueLights.jsx            Leuchtband über den Leinwänden
 │   ├── Climate.jsx              Farb-Overlay (Wärme/Kälte) + farbiges Raumlicht
 │   ├── Highlights.jsx           Pulsieren/Leuchten von Teilgruppen (Lautsprecher, Beamer, Platte)
@@ -120,7 +121,8 @@ Alle liegen unter `src/scene/`. Wer pro Bild etwas tut, hat **sein eigenes `useF
 | **Walls** | Wände weich halbdurchlässig machen (Soundsystem); beim Durchklicken übersprungen. | Store: `section.transparentWalls`; `wallMaterial` |
 | **Screens** | Lädt Bilder/Videos, wählt das UV-Layout (Panorama, pro Wand, Mitte), überblendet beim Szenenwechsel, blendet erst nach dem Pulsieren ein, lädt Abfolge-Bilder vor. | Store: aktuelle `projection`, `highlightStartedAt`; `config/scenes.js`; `wallMaterial` |
 | **HueLights** | Leuchtband in den Farben des oberen Bildrands; Farben wechseln mit der Szene. | Store: `hueOn`, Sichtbarkeit des Bildes; Bild von Screens (über Store-Feld `currentTexture`) |
-| **Climate** | Farb-Overlay mit Verlauf auf Wänden/Boden/Decke und farbiges Raumlicht (Wärme/Kälte). | Store: `sequence.climate`; `config/scenes.js` (CLIMATES) |
+| **ScreenBlend** | Überblendung in der Abfolge: Schicht mit dem bisherigen Bild liegt über den Wänden und blendet aus. | Store: `sequenceView.fading`, `sequenceMix`; `wallMaterial` |
+| **Climate** | Farb-Overlay mit Verlauf auf Wänden/Boden/Decke und farbiges Raumlicht (Wärme/Kälte). | Store: `sequenceView.climateFrom/To`, `sequenceMix`; `config/scenes.js` (CLIMATES) |
 | **Highlights** | Pulsieren und Leuchten der aktiven Teilgruppe (Lautsprecher, Beamer, Platte) im Titel-Orange; Hover-Verstärkung; Dimmen/Fokus während Surround; Aufleuchten bei Vibration. | Store: `section.highlight`, `hoveredPart`, `surround.weights`, `rumble`; `parts` |
 | **Speakers** | Hover und Klick auf Lautsprecher (vorderstes Objekt, durchlässige Wände überspringen); Klick → Beep aus der Richtung + Schallwellen. | Store: `surround.status` (gesperrt während Einspielung), `transparentWalls`; `parts.speaker` |
 | **Plate** | Lässt die Bodenplatte gemäß Vibrationsstärke zittern und zeigt die Wellen. | Store: `rumble`; `plate` |
@@ -156,7 +158,7 @@ Alle liegen unter `src/scene/`. Wer pro Bild etwas tut, hat **sein eigenes `useF
 | **Lautsprecher** | `speakerPings: [{ id, speaker, time }]` | Speakers (Klick), SoundWaves (aufräumen) | SoundWaves |
 | **Surround** | `surround: { status: 'idle' \| 'waiting' \| 'blocked' \| 'loading' \| 'playing' \| 'done', progress, weights }` | Surround-Timeline | Highlights (Leuchten), Speakers (Klick-Sperre), UI (Hinweise) |
 | **Video** | `video: { status: 'idle' \| 'playing' \| 'paused', rumbling }`, `rumble` (0…1, pro Bild) | Bedienleiste (Play/Pause), Video-Timeline (`rumbling`, Ende), VideoAnalyzer (`rumble`) | Plate, Turntable, CameraRig (Zittern), Highlights, UI (Play-Symbol) |
-| **Abfolge** | `sequence: { running, scene, climate, temperature }` | Video-Timeline (Schritte nach dem Video) | Screens (Bild), Climate, UI (Thermometer) |
+| **Abfolge** | `sequence`, `sequenceView` (aktueller Übergang: wovon wohin), `sequenceMix` (Fortschritt 0…1, gemeinsam für alle) | Video-Timeline (Schritte nach dem Video) | Screens, ScreenBlend, Climate, UI (Thermometer) |
 | **Ton** | `audioUnlocked` | `audio/audioContext.js` (erste Nutzeraktion) | Surround-Timeline (blockiert → wartet) |
 
 **Abschnittswechsel als eine Aktion:** `goToSection(i)` setzt den Index **und** setzt alles Abschnittsbezogene zurück: Video-Status, Abfolge, Surround, Hover, `highlightStartedAt`. Heute geschieht das verteilt (Abschnitts-ids in `videoSection`, `sequence.section`, mehrere Effekte). Künftig steht es an einer Stelle.
@@ -175,7 +177,7 @@ Umgesetzt in [`src/store/useStore.js`](src/store/useStore.js). Die Werte tragen 
 | `videoSection`, `toggleVideo`, `rumbling`, `setRumbling`, `videoEnded` | `useState` in App + Rückrufe `onVideoEnded`, `onVideoRumble` |
 | `videoAtPoster` | `texture.userData.atPoster`; `userData.rumbleReported` entfällt (= `rumbling`) |
 | `sequence`, `sequenceView`, `showInSequence`, `nextSequenceStep` | `useState` in App |
-| Selektoren `selectSection`, `selectProjection`, `selectClimate`, `selectTemperature`, `selectVideoPlaying`, … | Berechnungen in App |
+| Selektoren `selectSection`, `selectProjection`, `selectClimateTo`, `selectTemperature`, `selectVideoPlaying`, … | Berechnungen in App |
 
 `ModelView` hat **keine Props** mehr. Es liest alles aus dem Store und schreibt dorthin zurück.
 
@@ -231,7 +233,7 @@ Die Zeitpunkte kommen **unverändert** aus `config/scenes.js` (`vibrateFrom`, `s
 |---|---|---|---|
 | Rolle | hält den **aktuellen Stand** | **entscheidet, wann** sich der Stand ändert | **zeigt** den Stand an |
 | Beispiel Einflug | `immersion.mode = 'cinematic'`, `progress` | tweent `progress` 0 → 1 in 3,5 s | CameraRig setzt Kamera gemäß `progress` |
-| Beispiel Wüste | `sequence.scene = 'desert'`, `climate = 'warm'` | setzt die Werte zu den konfigurierten Zeitpunkten | Screens blendet ein, Climate färbt, Thermometer steigt |
+| Beispiel Wüste | `sequenceView` = Übergang zu `desert`/`warm`, `sequenceMix` | tweent `sequenceMix` 0 → 1; alle lesen denselben Wert und laufen dadurch parallel | Screens blendet ein, Climate färbt, Thermometer steigt |
 
 ---
 
