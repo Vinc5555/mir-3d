@@ -129,3 +129,11 @@ das ist die wahrscheinliche Ursache. **Beim Messen dürfen keine Tests laufen.**
 - Wo im Video die 3 Hänger liegen, zeigt die Messung nicht (nur die Summe über die ganze Laufzeit).
 - Wechsel Rakete → Wüste und Wüste → Winter ruckeln nicht. Was daran noch verbessert werden
   soll, ist also eine Frage der Gestaltung, nicht der Leistung.
+
+## Baustein: Überblendung Wüste → Winter
+
+Zwei 8192-px-Bilder liegen während der Überblendung gleichzeitig auf den Wänden (`ScreenBlend`).
+
+**Ergebnis (Intel UHD 620, drei vollständige Durchläufe):** Überblendung und Winter 60 Bilder/s,
+längstes Bild 17 ms, 0 Hänger. Wüste ebenso, Rückflug 57–59 Bilder/s ohne Hänger. Das Video hatte
+beim ersten Abspielen 3 Hänger (183 ms), danach keine. Abbruch mitten in der Überblendung: flüssig.
