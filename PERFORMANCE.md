@@ -113,3 +113,19 @@ auf die Wände, solange die Zeichenfläche noch unsichtbar ist.
 längstes Bild 17–33 ms. Die 13 Hänger (917 ms) einer früheren Messung traten nicht wieder auf.
 Während jener Messung liefen im Hintergrund die Browser-Tests (Software-3D, hohe CPU-Last);
 das ist die wahrscheinliche Ursache. **Beim Messen dürfen keine Tests laufen.**
+
+## Stand nach allen Bausteinen (Intel UHD 620, ohne Hintergrundlast)
+
+| Wechsel | Bilder/s | längstes Bild | Hänger gesamt |
+|---|---|---|---|
+| → Soundsystem (1. / 2. Besuch) | 60 / 60 | 17 / 17 ms | 0 / 0 ms |
+| → Konzept (zweimal) | 60 / 60 | 33 / 17 ms | 0 / 0 ms |
+| → Taktil | 60 | 17 ms | 0 ms |
+| Video läuft (Raketenstart, gesamt) | 58 | 100 ms | 200 ms (3 Hänger) |
+| Abfolge: Wüste, Raumgefühl, Winter, Rückflug | 59–60 | 17–33 ms | 0 ms |
+
+- **Noch nicht geklärt:** In einer früheren Runde hatte der Wechsel zu Soundsystem einmal
+  6 Hänger (400 ms). Das trat in dieser Messung nicht wieder auf, die Ursache ist unbekannt.
+- Wo im Video die 3 Hänger liegen, zeigt die Messung nicht (nur die Summe über die ganze Laufzeit).
+- Wechsel Rakete → Wüste und Wüste → Winter ruckeln nicht. Was daran noch verbessert werden
+  soll, ist also eine Frage der Gestaltung, nicht der Leistung.
