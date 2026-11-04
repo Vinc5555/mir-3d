@@ -16,7 +16,7 @@
 
 import { create } from 'zustand'
 import { sections } from '../config/sections.js'
-import { CLIMATES, isVideoScene, sceneEntry } from '../config/scenes.js'
+import { isVideoScene, sceneEntry } from '../config/scenes.js'
 
 // Betriebssystem-Einstellung "Bewegung reduzieren" (prefers-reduced-motion)
 const reducedMotionQuery = typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') : null
@@ -233,9 +233,10 @@ const selectInSequence = (s) => s.sequence?.section === selectSection(s).id
 // Bild/Video auf den Leinwänden: während der Abfolge deren Bild, sonst die gewählte Szene
 export const selectProjection = (s) => (selectInSequence(s) && s.sequenceView.scene) || selectBaseProjection(s)
 
-// Raumgefühl der Abfolge als Farben { top, bottom, light } aus CLIMATES, sonst null
-export const selectClimate = (s) =>
-  selectInSequence(s) && s.sequenceView.climateTo ? CLIMATES[s.sequenceView.climateTo] : null
+// Raumgefühl der Abfolge: Name des Ziels (aus CLIMATES) bzw. des Ausgangs, sonst null.
+// Dazwischen mischt sequenceMix.
+export const selectClimateTo = (s) => (selectInSequence(s) ? s.sequenceView.climateTo : null)
+export const selectClimateFrom = (s) => (selectInSequence(s) ? s.sequenceView.climateFrom : null)
 
 // Aktuelle Temperatur der Abfolge (0 = kalt … 1 = heiß), null = kein Thermometer.
 // Ändert sich pro Bild – nur dort lesen, wo sie angezeigt wird (siehe selectThermometerOn).

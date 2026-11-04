@@ -1,7 +1,9 @@
 // =============================================================================
 // Climate.jsx – Raumgefühl Wärme/Kälte (Abfolge nach dem Raketenvideo)
 //
-// Zwei Teile, beide weich ein-/ausgeblendet und mit weichem Farbwechsel (rot → blau):
+// Zwei Teile, die dem gemeinsamen Fortschritt der Abfolge folgen (sequenceMix) – parallel
+// zu Bild und Thermometer: Einblenden und Farbwechsel (rot → blau) laufen über denselben
+// Wert. Nur das Ausblenden am Ende (oder beim Abbruch) gleitet von selbst aus:
 //  - Farb-Overlay: halbdurchsichtige Farbschicht auf Wänden, Boden und Decke mit
 //    Verlauf von oben nach unten – wie eine Wärmebild-Darstellung
 //  - Raumlicht: farbiges Licht in der Raummitte unter der Decke; färbt Boden,
@@ -14,17 +16,25 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BufferAttribute, Color, DoubleSide, MathUtils, Mesh, MeshBasicMaterial, Vector3 } from 'three'
-import { selectClimate, useStore } from '../store/useStore.js'
+import { CLIMATES } from '../config/scenes.js'
+import { selectClimateFrom, selectClimateTo, useStore } from '../store/useStore.js'
 import { fade } from './lib/pulse.js'
 import { useModel } from './useModel.js'
 
 const CLIMATE_OPACITY = 0.45 // Deckkraft des Overlays (0 = unsichtbar, 1 = deckend)
 const CLIMATE_FADE = 1.2 // wie schnell es ein-/ausblendet (kleiner = langsamer)
-const COLOR_SPEED = 2 // wie schnell die Farben zur neuen Stimmung gleiten (Overlay und Licht)
 const ROOM_LIGHT_INTENSITY = 5 // Helligkeit des farbigen Raumlichts
 const ROOM_LIGHT_HEIGHT = 2.2 // Höhe der Lichtquelle über dem Boden (m)
 const ROOM_LIGHT_FADE = 2 // wie schnell das Licht ein-/ausblendet
 const UP = new Vector3(0, 1, 0)
+
+// Farben der Raumgefühle als Three.js-Farben (einmal angelegt)
+const PALETTE = Object.fromEntries(
+  Object.entries(CLIMATES).map(([name, { top, bottom, light }]) => [
+    name,
+    { top: new Color(top), bottom: new Color(bottom), light: new Color(light) },
+  ]),
+)
 
 // Farb-Overlay: Kopie der Raumflächen (Wände, Boden, Decke), 2 % nach innen
 // versetzt (sonst flimmern Overlay und Wand), mit einer Farbe pro Eckpunkt.
@@ -69,16 +79,6 @@ export default function Climate({ turntable }) {
   // Overlay: aktuelle Farben oben/unten und Sichtbarkeit; mix wird pro Bild wiederverwendet
   const state = useRef({ top: new Color(), bottom: new Color(), level: 0, mix: new Color() })
 
-  // Farben des Raumgefühls als Three.js-Farben (nur neu erzeugen, wenn es sich ändert)
-  const climate = useStore(selectClimate)
-  const colors = useMemo(
-    () =>
-      climate
-        ? { top: new Color(climate.top), bottom: new Color(climate.bottom), light: new Color(climate.light) }
-        : null,
-    [climate],
-  )
-
   // Overlay als Kind des Raums: bewegt/dreht sich automatisch mit. Beim Abbau
   // wieder entfernen (das Modell wird zwischengespeichert, siehe useModel).
   useLayoutEffect(() => {
@@ -87,29 +87,32 @@ export default function Climate({ turntable }) {
   }, [room, overlay])
 
   useFrame((_, delta) => {
-    const k = 1 - Math.exp(-COLOR_SPEED * delta) // Anteil, um den die Farben pro Bild gleiten
-
-    // Raumlicht: an die Raummitte setzen (dreht mit dem Modell), Helligkeit weich
-    // ein-/ausblenden und die Farbe weich zur Zielfarbe gleiten lassen
+    const store = useStore.getState()
+    const to = PALETTE[selectClimateTo(store)]
+    const from = PALETTE[selectClimateFrom(store)]
+    const mix = store.sequenceMix
+    const s = state.current
     const l = light.current
+
+    // Raumlicht an die Raummitte setzen (dreht mit dem Modell)
     l.position.copy(lightPoint).applyAxisAngle(UP, turntable.current.rotation.y)
-    if (colors) l.color.lerp(colors.light, k)
-    l.intensity = MathUtils.damp(l.intensity, colors ? ROOM_LIGHT_INTENSITY : 0, ROOM_LIGHT_FADE, delta)
+
+    if (to) {
+      // Abfolge läuft: Farben zwischen Ausgang und Ziel mischen. Ohne Ausgang (erster
+      // Schritt) gleich die Zielfarbe und stattdessen die Stärke mit dem Fortschritt einblenden
+      s.top.copy(from?.top ?? to.top).lerp(to.top, mix)
+      s.bottom.copy(from?.bottom ?? to.bottom).lerp(to.bottom, mix)
+      l.color.copy(from?.light ?? to.light).lerp(to.light, mix)
+      s.level = from ? 1 : mix
+      l.intensity = s.level * ROOM_LIGHT_INTENSITY
+    } else {
+      // Abfolge vorbei oder abgebrochen: in der letzten Farbe weich ausblenden
+      s.level = fade(s.level, false, CLIMATE_FADE, delta)
+      l.intensity = MathUtils.damp(l.intensity, 0, ROOM_LIGHT_FADE, delta)
+    }
     l.visible = l.intensity > 0.01
 
-    // Overlay: weich ein-/ausblenden und Farben weich zur neuen Stimmung gleiten
-    // lassen; jeder Eckpunkt bekommt die Mischung je nach Höhe
-    const s = state.current
-    if (colors) {
-      if (s.level < 0.01) {
-        s.top.copy(colors.top) // aus dem Nichts: gleich die richtige Farbe
-        s.bottom.copy(colors.bottom)
-      } else {
-        s.top.lerp(colors.top, k)
-        s.bottom.lerp(colors.bottom, k)
-      }
-    }
-    s.level = fade(s.level, Boolean(colors), CLIMATE_FADE, delta)
+    // Overlay: jeder Eckpunkt bekommt die Mischung je nach Höhe
     overlay.material.opacity = s.level * CLIMATE_OPACITY
     overlay.visible = s.level > 0.005
     if (!overlay.visible) return
