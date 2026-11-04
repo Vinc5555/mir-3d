@@ -109,5 +109,7 @@ auf die Wände, solange die Zeichenfläche noch unsichtbar ist.
 **Ergebnis (Intel UHD 620, erster Besuch von Visuell):** längstes Bild 350 ms → 33 ms,
 0 Hänger, 60 Bilder/s.
 
-**Offen:** Der Wechsel Visuell → Konzept hatte in derselben Messung 13 Hänger (917 ms), von
-Soundsystem → Konzept nur 3 (250 ms). Die Ursache ist noch nicht geklärt.
+**Wiederholung Visuell → Konzept → Visuell → Konzept:** alle Wechsel 60 Bilder/s, 0 Hänger,
+längstes Bild 17–33 ms. Die 13 Hänger (917 ms) einer früheren Messung traten nicht wieder auf.
+Während jener Messung liefen im Hintergrund die Browser-Tests (Software-3D, hohe CPU-Last);
+das ist die wahrscheinliche Ursache. **Beim Messen dürfen keine Tests laufen.**
