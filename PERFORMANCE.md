@@ -98,3 +98,16 @@ nach dem Laden 42. Beim Durchklicken aller Abschnitte, Hue Lights, Szenenwechsel
 kommt **kein** neues Programm mehr dazu. Vor der Korrektur des Zwischenzustands kamen beim
 ersten Besuch von Visuell und Taktil noch je 2 dazu, ohne Vorwärmen deutlich mehr.
 Der Testbrowser rechnet ohne Grafikkarte, deshalb ist die Bildzeit dort kein Maßstab für diesen Baustein.
+
+## Baustein: Panoramen einmal zeichnen
+
+Nach dem Vorwärmen ruckelte der erste Besuch von Visuell auf der Intel-Grafik noch (350 ms).
+Chrome (Windows/Direct3D) erledigt das Hochladen einer Textur erst beim ersten Zeichnen
+wirklich, `initTexture` reicht dort nicht. Deshalb zeichnet `warmShaders.js` jedes Bild einmal
+auf die Wände, solange die Zeichenfläche noch unsichtbar ist.
+
+**Ergebnis (Intel UHD 620, erster Besuch von Visuell):** längstes Bild 350 ms → 33 ms,
+0 Hänger, 60 Bilder/s.
+
+**Offen:** Der Wechsel Visuell → Konzept hatte in derselben Messung 13 Hänger (917 ms), von
+Soundsystem → Konzept nur 3 (250 ms). Die Ursache ist noch nicht geklärt.

@@ -47,11 +47,11 @@ export default function Preloader() {
     const done = () => !cancelled && useStore.setState((s) => ({ preloadDone: s.preloadDone + 1 }))
     const warn = (error) => console.warn('Vorladen fehlgeschlagen (wird beim Anzeigen erneut versucht):', error)
 
-    const samples = { image: null, video: null } // je eine fertige Textur fürs Vorwärmen
+    const textures = { images: [], video: null } // fertige Texturen fürs Vorwärmen
     const prepare = async (entry) => {
       const texture = await loadProjection(entry, wallMaterial.userData)
-      if (texture.isVideoTexture) samples.video ??= texture
-      else samples.image ??= texture
+      if (texture.isVideoTexture) textures.video ??= texture
+      else textures.images.push(texture)
       if (!texture.isVideoTexture) {
         await texture.image.decode?.() // im Hintergrund entpacken statt beim ersten Zeichnen
         hueColorsFor(texture) // Hue-Farben vorberechnen (zwischengespeichert)
@@ -62,7 +62,7 @@ export default function Preloader() {
     const all = Promise.all([
       ...entries.map((entry) => prepare(entry).catch(warn).finally(done)),
       ...sounds.map((url) => prefetchSound(url).catch(warn).finally(done)),
-    ]).then(() => !cancelled && warmShaders(gl, scene, camera, { parts, wallMaterial, ...samples }))
+    ]).then(() => !cancelled && warmShaders(gl, scene, camera, { parts, wallMaterial, ...textures }))
     const timeout = new Promise((resolve) => setTimeout(resolve, PRELOAD_TIMEOUT))
     Promise.race([all, timeout]).then(() => !cancelled && useStore.setState({ mediaReady: true }))
 

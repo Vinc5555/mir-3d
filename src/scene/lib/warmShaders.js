@@ -9,13 +9,19 @@
 // Hier werden alle diese Varianten beim Start einmal kurz eingestellt, übersetzt
 // (renderer.compile) und wieder zurückgestellt – hinter der Ladeanzeige.
 // Three.js merkt sich die Programme; später wird nur noch umgeschaltet.
+//
+// Zusätzlich wird jedes Panorama einmal tatsächlich auf die Wände GEZEICHNET:
+// Chrome (Windows/Direct3D) erledigt das Hochladen einer Textur erst beim ersten
+// Zeichnen wirklich – beim 8192-px-Wald war das sonst ein Ruck von ~350 ms beim
+// ersten Besuch von Visuell. Die Zeichenfläche ist währenddessen unsichtbar.
 // =============================================================================
 
 import { createPuff, createWave } from '../effects/effectObjects.js'
 
-// gl = Renderer, parts/wallMaterial aus useModel, image/video = je eine fertig
-// geladene Bild- und Video-Textur (oder null)
-export function warmShaders(gl, scene, camera, { parts, wallMaterial, image, video }) {
+// gl = Renderer, parts/wallMaterial aus useModel, images = alle fertig geladenen
+// Bild-Texturen, video = die Video-Textur (oder null)
+export function warmShaders(gl, scene, camera, { parts, wallMaterial, images, video }) {
+  const image = images[0] ?? null
   const changes = [] // [Objekt, Eigenschaft, ursprünglicher Wert] zum Zurückstellen
   const set = (target, key, value) => {
     changes.push([target, key, target[key]])
@@ -45,6 +51,14 @@ export function warmShaders(gl, scene, camera, { parts, wallMaterial, image, vid
         gl.compile(scene, camera)
       }
     }
+  }
+
+  // jedes Panorama einmal wirklich zeichnen (Hochladen auf der Grafikkarte abschließen)
+  set(wallMaterial, 'toneMapped', false)
+  for (const texture of images) {
+    set(wallMaterial, 'emissiveMap', texture)
+    wallMaterial.needsUpdate = true
+    gl.render(scene, camera)
   }
 
   // alles zurückstellen und als geändert markieren – beim nächsten Zeichnen wählt
