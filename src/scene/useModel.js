@@ -25,6 +25,7 @@ import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH } from '../config/model.js'
 import { SPEAKER_COLOR } from '../config/look.js'
 import { EYE_HEIGHT } from '../config/views.js'
 import { outerPoints } from './lib/fitCamera.js'
+import { applyScreenSurface } from './lib/screenSurface.js'
 import { splitWalls } from './lib/wallMapping.js'
 
 const prepared = new WeakMap() // gltf.scene → aufbereitete Daten
@@ -69,6 +70,7 @@ function prepareModel(scene) {
     if (child.name === ROOM_MESH) {
       room = child
       wallMaterial = splitWalls(child)
+      applyScreenSurface(wallMaterial)
     }
 
     // Markierbares Teil? Alle Teile des Modells teilen sich EIN Material –

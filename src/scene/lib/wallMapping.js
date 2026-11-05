@@ -57,7 +57,9 @@ export function splitWalls(mesh) {
 // Zweiter UV-Satz "uv1": läuft auf JEDER Wand einzeln von 0 bis 1 – damit kann
 // ein Video auf allen drei Wänden gleichzeitig vollständig gezeigt werden
 // (Textur mit channel = 1 nutzt uv1 statt uv).
-// Rückgabe: { aspect: Seitenverhältnis des Streifens, wallAspect: einer Wand }
+// Rückgabe: { aspect: Seitenverhältnis des Streifens, wallAspect: einer Wand,
+//            stripWidth/stripHeight: Größe des Streifens in Modell-Einheiten (Meter),
+//            roomCenter: Raummitte in den Koordinaten des Raum-Objekts }
 export function mapWallUVs(geometry) {
   geometry.computeBoundingBox()
   const { min, max } = geometry.boundingBox
@@ -99,7 +101,13 @@ export function mapWallUVs(geometry) {
   geometry.setAttribute('uv1', new BufferAttribute(uv1, 2))
   geometry.setAttribute('uv2', new BufferAttribute(new Float32Array(pos.count * 2), 2)) // für Video-Layout 'center'
   geometry.userData.wallOf = wallOf
-  return { aspect: total / height, wallAspect: side / height }
+  return {
+    aspect: total / height,
+    wallAspect: side / height,
+    stripWidth: total,
+    stripHeight: height,
+    roomCenter: geometry.boundingBox.getCenter(new Vector3()),
+  }
 }
 
 // Ausschnitt so wählen, dass die Textur eine Fläche mit Seitenverhältnis target

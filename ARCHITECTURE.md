@@ -75,6 +75,7 @@ src/
 │   └── lib/                     REINE FUNKTIONEN (ohne React, voll testbar)
 │       ├── fitCamera.js         Kamera-Entfernung (rotationsfest)
 │       ├── wallMapping.js       splitWalls, mapWallUVs, mapCenterVideoUVs, cropToAspect
+│       ├── screenSurface.js     leere Leinwand: weiß und gelocht, direkt im Shader (ohne Textur)
 │       ├── hueColors.js         Lichtfarben aus dem Bildrand
 │       ├── motion.js            measureMotion, bestShift (Bildruckeln)
 │       ├── pulse.js             pulseLevel und Ein-/Ausblend-Helfer (damp-Varianten)
