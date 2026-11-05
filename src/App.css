@@ -26,6 +26,18 @@
     grid-template-rows 1.2s var(--ease);
 }
 
+/* Hintergrundbild: nimmt nicht am Raster teil und liegt hinter allen Inhalten
+   (z-index -1 bleibt innerhalb der Bühne, über deren Hintergrundfarbe) */
+.page-background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
 /* Breite der Info-Spalte je Layout: anteilig, aber mit Unter- und Obergrenze
    (clamp(min, bevorzugt, max)) – auf großen und kleinen Bildschirmen lesbar */
 .layout-intro {

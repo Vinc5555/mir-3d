@@ -40,6 +40,7 @@ src/
 │   ├── views.js                 Kamera-Ansichten VIEWS, Sichtwinkel, Augenhöhe, Flugdauer
 │   ├── model.js                 alles, was vom 3D-Modell abhängt: Objektnamen (ROOM_MESH),
 │   │                            Teilgruppen (HIGHLIGHT_GROUPS), Raumrichtung/offene Seite
+│   ├── backgrounds.js           Varianten des Seitenhintergrunds, Wahl über ?bg= in der Adresse
 │   └── look.js                  Farben und Effektwerte, die mehrere Komponenten teilen
 │                                (Orange, Hover-Orange, Pulsdauer/-anzahl)
 │
@@ -93,6 +94,7 @@ src/
 │   ├── BrandTitle.jsx · ProgressBar.jsx
 │   ├── SceneControls.jsx        Bedienleiste (Hue, Szene, Video, Duft)
 │   ├── Thermometer.jsx
+│   ├── PageBackground.jsx       Hintergrundbild der Seite (Standbild hinter allen Inhalten)
 │   └── Hints.jsx                Surround-, Scroll- und Esc-Hinweise
 │
 ├── icons/                       SVG-Icons als Komponenten (Maus, Szene, Play/Pause, Duft)

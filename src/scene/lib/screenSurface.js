@@ -11,6 +11,9 @@
 // wirkt unter dem Licht der Szene grau. Die Leinwand soll aber weiß sein, ohne dass
 // sich dafür das Licht auf Boxen, Boden und Decke ändert.
 //
+// Die Außenseite ist zunächst ebenfalls weiß: Zusammen mit dem Seitenhintergrund
+// (ui/PageBackground.jsx) wird geprüft, ob sich der Raum damit noch abhebt.
+//
 // Warum nur bei deckenden Wänden: Durchlässig (Soundsystem) bleiben sie grau, sonst wären
 // sie auf der hellen Seite kaum noch zu sehen.
 //

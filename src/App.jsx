@@ -16,6 +16,7 @@ import { useSectionNavigation } from './useSectionNavigation.js'
 import BrandTitle from './ui/BrandTitle.jsx'
 import { ImmersiveHint, MediaErrors, SoundHints } from './ui/Hints.jsx'
 import LoadingIndicator from './ui/LoadingIndicator.jsx'
+import PageBackground from './ui/PageBackground.jsx'
 import SceneErrorBoundary from './ui/SceneErrorBoundary.jsx'
 import ContextLostMessage from './ui/ContextLostMessage.jsx'
 import SectionNav from './ui/SectionNav.jsx'
@@ -61,6 +62,7 @@ export default function App() {
     // Wechselt die Klasse, sorgen CSS-Transitions für die weiche Bewegung.
     // immersive: 3D-Bereich füllt das ganze Fenster, Titel/Infobox blenden aus.
     <main className={`stage layout-${section.layout}${immersive ? ' immersive' : ''}`}>
+      <PageBackground />
 
       {/* 3D-Modell – eigener Rasterbereich (mittlere Spalte, siehe App.css). Bleibt die
           ganze Zeit bestehen, damit es nicht bei jedem Wechsel neu geladen wird.
