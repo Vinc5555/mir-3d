@@ -1,5 +1,5 @@
 // =============================================================================
-// screenSurface.js – Oberfläche der leeren Leinwand: weiß und fein gelocht
+// screenSurface.js – Oberfläche der leeren Leinwand: cremeweiß und fein gelocht
 //
 // Warum die Punkte im Shader berechnet werden und nicht aus einer Textur kommen:
 // Ein kleines, wiederholtes Bild bräuchte Bildstufen (Mipmaps), sonst flimmert das
@@ -38,6 +38,7 @@ vScreenPosition = uv * screenSize; // Position auf dem Wandstreifen, in Metern
 
 const FRAGMENT_HEAD = /* glsl */ `
 #define SCREEN_MIN_OPACITY 0.25 // durchlässige Wände (Walls.jsx) bleiben grau, siehe oben
+uniform vec3 screenTone; // Grundton der Leinwand
 uniform vec4 screenDots; // Abstand, Radius, Stärke der Punkte; Abdunklung schräger Wände
 varying vec2 vScreenPosition;
 
@@ -58,7 +59,7 @@ float screenHole(vec2 position) {
 // Nach der Farbumrechnung (tonemapping), sonst käme das Weiß dort nur als Hellgrau an.
 const FRAGMENT_BODY = /* glsl */ `
 float screenFacing = abs(normalize(normal).z); // schräg gesehene Wände etwas dunkler: Ecken bleiben erkennbar
-vec3 screenColor = vec3(mix(screenDots.w, 1.0, screenFacing) * (1.0 - screenDots.z * screenHole(vScreenPosition)));
+vec3 screenColor = screenTone * mix(screenDots.w, 1.0, screenFacing) * (1.0 - screenDots.z * screenHole(vScreenPosition));
 float screenAmount = diffuse.g * smoothstep(SCREEN_MIN_OPACITY, 1.0, opacity);
 gl_FragColor.rgb = mix(gl_FragColor.rgb, screenColor, screenAmount);
 `
@@ -75,9 +76,10 @@ export function extendScreenShader(vertexShader, fragmentShader) {
 // wallMaterial nach splitWalls: stripWidth/stripHeight = Größe des Wandstreifens in Metern
 export function applyScreenSurface(wallMaterial) {
   const { stripWidth, stripHeight } = wallMaterial.userData
-  const { dotSpacing, dotRadius, dotStrength, sideShade } = SCREEN_SURFACE
+  const { color, dotSpacing, dotRadius, dotStrength, sideShade } = SCREEN_SURFACE
   wallMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.screenSize = { value: { x: stripWidth, y: stripHeight } }
+    shader.uniforms.screenTone = { value: color }
     shader.uniforms.screenDots = { value: { x: dotSpacing, y: dotRadius, z: dotStrength, w: sideShade } }
     Object.assign(shader, extendScreenShader(shader.vertexShader, shader.fragmentShader))
   }
