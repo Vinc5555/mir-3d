@@ -30,14 +30,12 @@ describe('Shader der Leinwand', () => {
     expect(fragmentShader).toContain('gl_FragColor.rgb = mix(gl_FragColor.rgb, screenColor, screenAmount)')
   })
 
-  it('übergibt Größe des Wandstreifens und Raummitte an den Shader', () => {
+  it('übergibt die Größe des Wandstreifens an den Shader', () => {
     const material = new MeshStandardMaterial()
-    const roomCenter = { x: 0, y: 1.25, z: 0 }
-    Object.assign(material.userData, { stripWidth: 12, stripHeight: 2.5, roomCenter })
+    Object.assign(material.userData, { stripWidth: 12, stripHeight: 2.5 })
     applyScreenSurface(material)
     const shader = { uniforms: {}, vertexShader: '', fragmentShader: '' }
     material.onBeforeCompile(shader)
     expect(shader.uniforms.screenSize.value).toEqual({ x: 12, y: 2.5 })
-    expect(shader.uniforms.screenCenter.value).toBe(roomCenter)
   })
 })

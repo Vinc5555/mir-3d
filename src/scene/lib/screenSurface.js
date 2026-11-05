@@ -11,8 +11,8 @@
 // wirkt unter dem Licht der Szene grau. Die Leinwand soll aber weiß sein, ohne dass
 // sich dafür das Licht auf Boxen, Boden und Decke ändert.
 //
-// Warum nur innen und nur bei deckenden Wänden: Die Seite selbst ist weiß. Eine weiße
-// Außenseite oder durchlässige weiße Wand (Soundsystem) wäre darauf kaum noch zu sehen.
+// Warum nur bei deckenden Wänden: Durchlässig (Soundsystem) bleiben sie grau, sonst wären
+// sie auf der hellen Seite kaum noch zu sehen.
 //
 // Warum nichts weiter umgeschaltet werden muss: Screens dunkelt die Wandfarbe (diffuse)
 // beim Einblenden eines Bildes auf Schwarz ab. Die Oberfläche folgt diesem Wert, liegt
@@ -26,24 +26,16 @@ const FRAGMENT_ANCHOR = '#include <tonemapping_fragment>'
 
 const VERTEX_HEAD = /* glsl */ `
 uniform vec2 screenSize;
-uniform vec3 screenCenter;
 varying vec2 vScreenPosition;
-varying float vScreenInside;
 `
 
-// Innenseite: Kamera und Raummitte liegen auf derselben Seite der Wand. gl_FrontFacing
-// taugt dafür nicht: Three.js zeichnet durchsichtige beidseitige Materialien in zwei
-// Durchgängen, und in beiden gilt die gerade gezeichnete Seite als Vorderseite.
 const VERTEX_BODY = /* glsl */ `
 vScreenPosition = uv * screenSize; // Position auf dem Wandstreifen, in Metern
-vec3 screenCamera = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
-vScreenInside = dot(normal, screenCamera - position) * dot(normal, screenCenter - position) > 0.0 ? 1.0 : 0.0;
 `
 
 const FRAGMENT_HEAD = /* glsl */ `
 #define SCREEN_MIN_OPACITY 0.25 // durchlässige Wände (Walls.jsx) bleiben grau, siehe oben
-uniform vec4 screenDots;
-varying float vScreenInside; // Abstand, Radius, Stärke der Punkte; Abdunklung schräger Wände
+uniform vec4 screenDots; // Abstand, Radius, Stärke der Punkte; Abdunklung schräger Wände
 varying vec2 vScreenPosition;
 
 // Anteil eines Lochs an diesem Bildpunkt (0 … 1). Das Raster ist versetzt wie im Foto:
@@ -64,7 +56,7 @@ float screenHole(vec2 position) {
 const FRAGMENT_BODY = /* glsl */ `
 float screenFacing = abs(normalize(normal).z); // schräg gesehene Wände etwas dunkler: Ecken bleiben erkennbar
 vec3 screenColor = vec3(mix(screenDots.w, 1.0, screenFacing) * (1.0 - screenDots.z * screenHole(vScreenPosition)));
-float screenAmount = diffuse.g * vScreenInside * smoothstep(SCREEN_MIN_OPACITY, 1.0, opacity);
+float screenAmount = diffuse.g * smoothstep(SCREEN_MIN_OPACITY, 1.0, opacity);
 gl_FragColor.rgb = mix(gl_FragColor.rgb, screenColor, screenAmount);
 `
 
@@ -77,14 +69,12 @@ export function extendScreenShader(vertexShader, fragmentShader) {
   }
 }
 
-// wallMaterial nach splitWalls: stripWidth/stripHeight = Größe des Wandstreifens in Metern,
-// roomCenter = Raummitte in den Koordinaten des Raum-Objekts
+// wallMaterial nach splitWalls: stripWidth/stripHeight = Größe des Wandstreifens in Metern
 export function applyScreenSurface(wallMaterial) {
-  const { stripWidth, stripHeight, roomCenter } = wallMaterial.userData
+  const { stripWidth, stripHeight } = wallMaterial.userData
   const { dotSpacing, dotRadius, dotStrength, sideShade } = SCREEN_SURFACE
   wallMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.screenSize = { value: { x: stripWidth, y: stripHeight } }
-    shader.uniforms.screenCenter = { value: roomCenter }
     shader.uniforms.screenDots = { value: { x: dotSpacing, y: dotRadius, z: dotStrength, w: sideShade } }
     Object.assign(shader, extendScreenShader(shader.vertexShader, shader.fragmentShader))
   }
