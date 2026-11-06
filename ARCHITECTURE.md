@@ -40,7 +40,7 @@ src/
 │   ├── views.js                 Kamera-Ansichten VIEWS, Sichtwinkel, Augenhöhe, Flugdauer
 │   ├── model.js                 alles, was vom 3D-Modell abhängt: Objektnamen (ROOM_MESH),
 │   │                            Teilgruppen (HIGHLIGHT_GROUPS), Raumrichtung/offene Seite
-│   ├── backgrounds.js           Varianten des Seitenhintergrunds, Wahl über ?bg= in der Adresse
+│   ├── backgrounds.js           Seitenhintergrund (Standard + Backups über ?bg= in der Adresse)
 │   └── look.js                  Farben und Effektwerte, die mehrere Komponenten teilen
 │                                (Orange, Hover-Orange, Pulsdauer/-anzahl)
 │
