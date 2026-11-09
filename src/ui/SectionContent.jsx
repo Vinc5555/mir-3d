@@ -1,6 +1,6 @@
 // -----------------------------------------------------------------------------
 // Inhalt eines Abschnitts – je nach Layout etwas anderes:
-//   'text'  → Fließtext mit orangem Label ("Kurzbeschreibung – ...")
+//   'text'  → Fließtext (ein oder mehrere Absätze) mit orangem Label ("Der MIR – ...")
 //   'info'  → graue Info-Box mit mehreren Absätzen
 //   sonst   → (Startseite) nichts – der Scroll-Hinweis steht unten in der Bedienleisten-Zeile
 //
@@ -9,10 +9,22 @@
 // -----------------------------------------------------------------------------
 export default function SectionContent({ section }) {
   if (section.layout === 'text') {
+    // text darf ein einzelner Text oder eine Liste von Absätzen sein;
+    // das orange Label steht vor dem ersten Absatz.
+    const paragraphs = [section.text].flat()
     return (
-      <p className="description">
-        <span className="description-label">{section.label}</span> – {section.text}
-      </p>
+      <div className="description">
+        {paragraphs.map((paragraph, i) => (
+          <p key={i}>
+            {i === 0 && (
+              <>
+                <span className="description-label">{section.label}</span> –{' '}
+              </>
+            )}
+            {paragraph}
+          </p>
+        ))}
+      </div>
     )
   }
 

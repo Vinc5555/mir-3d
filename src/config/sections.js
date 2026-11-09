@@ -35,7 +35,7 @@
 //            Name in der Abschnitts-Navigation
 //   navLabel – Name in der Abschnitts-Navigation für Abschnitte ohne title
 //   label  – nur bei 'text': oranges Stichwort vor dem Fließtext
-//   text   – nur bei 'text': der Fließtext
+//   text   – nur bei 'text': der Fließtext; ein Text oder eine Liste von Absätzen
 //   info   – nur bei 'info': Liste von Absätzen für die Info-Box
 // =============================================================================
 
@@ -52,7 +52,10 @@ export const sections = [
     navLabel: 'Konzept',
     rotate: true,
     label: 'Der MIR',
-    text: ['ein Projekt der interdisziplinären Forschungsgruppe mimig für multimodale, immersive und interaktive Gestaltung. \n','Konzipiert als Lern- und Forschungslabor können über Bild, Klang, Duft und Haptik realitätsnahe Atmosphären geschaffen werden. Der MIR eignet sich demnach für experimentelle Forschung, interaktive Medienpräsentationen und praxisnahe Schulungsszenarien – überall dort, wo Atmosphäre den Unterschied macht. '],
+    text: [
+      'ein Projekt der interdisziplinären Forschungsgruppe mimig für multimodale, immersive und interaktive Gestaltung.',
+      'Konzipiert als Lern- und Forschungslabor können über Bild, Klang, Duft und Haptik realitätsnahe Atmosphären geschaffen werden. Der MIR eignet sich demnach für experimentelle Forschung, interaktive Medienpräsentationen und praxisnahe Schulungsszenarien – überall dort, wo Atmosphäre den Unterschied macht.',
+    ],
   },
   {
     id: 'sound',
@@ -62,7 +65,7 @@ export const sections = [
     transparentWalls: true,
     highlight: 'speaker',
     surround: true,
-    info: ['Ein 16-Kanal-Audiosystem sorgt im Ambisonics 3rd-Order Format für räumliche Klangdarstellung'],
+    info: ['Ein 16-Kanal-Audiosystem sorgt im Ambisonics 3rd-Order Format für räumliche Klangdarstellung.'],
   },
   {
     id: 'visuell',
@@ -82,7 +85,7 @@ export const sections = [
     view: 'frontHigh',
     highlight: 'floor',
     projections: ['rocket'], // Video: Bodenplatte vibriert automatisch mit dem Bass
-    info: ['Ob über Vibrationen der eingebauten Bodenplatte oder konfigurierbarer Klimaeinstellungen spürt man die Atmosphären hautnah am gesamten Körper'],
+    info: ['Ob über Vibrationen der eingebauten Bodenplatte oder konfigurierbare Klimaeinstellungen spürt man die Atmosphären hautnah am gesamten Körper.'],
   },
   {
     id: 'geruch',
@@ -91,6 +94,6 @@ export const sections = [
     view: 'scentview',
     projections: ['lavender'],
     scent: true, // Button "Duft" → Duftwolke im Raum
-    info: ['Bei der Wahrnehmung unserer Umwelt spielt der Geruchssinn eine entscheidende Rolle. Per Smellboard oder weiteren olfaktroischen Devices ist es möglich Atmosphären noch immersiver und intensiver zu erleben.'],
+    info: ['Bei der Wahrnehmung unserer Umwelt spielt der Geruchssinn eine entscheidende Rolle. Per Smellboard oder weiteren olfaktorischen Devices ist es möglich Atmosphären noch immersiver und intensiver zu erleben.'],
   },
 ]

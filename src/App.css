@@ -403,6 +403,10 @@
   font-size: clamp(0.85rem, 1vw, 1rem);
 }
 
+.description p + p {
+  margin-top: 0.75rem;
+}
+
 .description-label {
   color: var(--orange);
   font-weight: 400;
