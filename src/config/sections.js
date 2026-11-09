@@ -39,14 +39,6 @@
 //   info   – nur bei 'info': Liste von Absätzen für die Info-Box
 // =============================================================================
 
-// Platzhaltertexte – später durch echte Inhalte ersetzen
-
-const LOREM_KURZ =
-  'Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat.'
-
-const LOREM_LANG =
-  'Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua.'
-
 export const sections = [
   {
     id: 'intro',
@@ -59,8 +51,8 @@ export const sections = [
     layout: 'text',
     navLabel: 'Konzept',
     rotate: true,
-    label: 'Kurzbeschreibung',
-    text: LOREM_LANG,
+    label: 'Der MIR',
+    text: ['ein Projekt der interdisziplinären Forschungsgruppe mimig für multimodale, immersive und interaktive Gestaltung. \n','Konzipiert als Lern- und Forschungslabor können über Bild, Klang, Duft und Haptik realitätsnahe Atmosphären geschaffen werden. Der MIR eignet sich demnach für experimentelle Forschung, interaktive Medienpräsentationen und praxisnahe Schulungsszenarien – überall dort, wo Atmosphäre den Unterschied macht. '],
   },
   {
     id: 'sound',
@@ -70,7 +62,7 @@ export const sections = [
     transparentWalls: true,
     highlight: 'speaker',
     surround: true,
-    info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
+    info: ['Ein 16-Kanal-Audiosystem sorgt im Ambisonics 3rd-Order Format für räumliche Klangdarstellung'],
   },
   {
     id: 'visuell',
@@ -81,7 +73,7 @@ export const sections = [
     projections: ['forest', 'beach'],
     walkIn: true,
     hueLights: true,
-    info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
+    info: ['Drei 4k-Kurzdistanzbeamer projizieren die Umgebungen auf eine 270° Leinwandfläche.'],
   },
   {
     id: 'taktil',
@@ -90,7 +82,7 @@ export const sections = [
     view: 'frontHigh',
     highlight: 'floor',
     projections: ['rocket'], // Video: Bodenplatte vibriert automatisch mit dem Bass
-    info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
+    info: ['Ob über Vibrationen der eingebauten Bodenplatte oder konfigurierbarer Klimaeinstellungen spürt man die Atmosphären hautnah am gesamten Körper'],
   },
   {
     id: 'geruch',
@@ -99,6 +91,6 @@ export const sections = [
     view: 'scentview',
     projections: ['lavender'],
     scent: true, // Button "Duft" → Duftwolke im Raum
-    info: [LOREM_KURZ, 'Lorem ipsum dolor sit amet.'],
+    info: ['Bei der Wahrnehmung unserer Umwelt spielt der Geruchssinn eine entscheidende Rolle. Per Smellboard oder weiteren olfaktroischen Devices ist es möglich Atmosphären noch immersiver und intensiver zu erleben.'],
   },
 ]
