@@ -398,9 +398,14 @@
   animation: slide-in 1.2s var(--ease) both;
 }
 
+/* Grauer, leicht durchsichtiger Kasten: Text bleibt vor Linien und Logos
+   des Seitenhintergrunds lesbar */
 .description {
   font-weight: 700;
   font-size: clamp(0.85rem, 1vw, 1rem);
+  padding: 1.25rem 1.5rem;
+  background: var(--box-bg-soft);
+  border-radius: 18px;
 }
 
 .description p + p {

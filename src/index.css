@@ -6,6 +6,7 @@
   --muted: #6b6b6b;
   --bg: #ffffff;
   --box-bg: #e6e6e6;
+  --box-bg-soft: rgb(230 230 230 / 0.8); /* wie --box-bg, Hintergrund scheint leicht durch */
 
   --sans: 'Noto Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
 
