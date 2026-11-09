@@ -415,7 +415,8 @@
   background: var(--box-bg);
   border: 2px solid var(--orange-soft);
   border-radius: 18px;
-  text-align: center;
+  text-align: left;
+  hyphens: auto;
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -425,6 +426,7 @@
   font-size: 1.1rem;
   font-weight: 600;
   margin-bottom: 0.75rem;
+  text-align: center;
 }
 
 .info-box p + p {
