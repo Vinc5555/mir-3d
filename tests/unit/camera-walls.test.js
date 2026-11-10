@@ -4,10 +4,16 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { MathUtils, PerspectiveCamera, Quaternion, Texture, Vector3 } from 'three'
 import { BASE_FOV, SCREEN_FILL, VIEWS } from '../../src/config/views.js'
-import { WALL_MATERIAL } from '../../src/config/model.js'
+import { FLOOR_MATERIAL, WALL_MATERIAL } from '../../src/config/model.js'
 import { PULSE_COUNT, PULSE_PERIOD } from '../../src/config/look.js'
 import { fitCamera } from '../../src/scene/lib/fitCamera.js'
-import { PROJECTION_ALIGN, cropToAspect, mapCenterVideoUVs, splitWalls } from '../../src/scene/lib/wallMapping.js'
+import {
+  PROJECTION_ALIGN,
+  cropToAspect,
+  mapCenterVideoUVs,
+  splitFloor,
+  splitWalls,
+} from '../../src/scene/lib/wallMapping.js'
 import { pulseLevel } from '../../src/scene/lib/pulse.js'
 import { bestShift } from '../../src/scene/lib/motion.js'
 import { loadModel } from '../helpers/loadModel.js'
@@ -132,6 +138,42 @@ describe('splitWalls / mapWallUVs – Wände als durchgehender Bildstreifen', ()
     expect(u[0][1]).toBeCloseTo(margin, 4) // … genau dort endet die linke Wand
     expect(u[1][1]).toBeCloseTo(1 - margin, 4) // Rückwand endet bei 0,95 …
     expect(u[2][0]).toBeCloseTo(1 - margin, 4) // … dort beginnt die rechte Wand
+  })
+})
+
+describe('splitFloor – Boden eigenes Material, Decke bleibt', () => {
+  let room
+  let floorMaterial
+  let wallsBefore
+
+  beforeAll(() => {
+    room = modelData.model.getObjectByName('MIR').clone()
+    room.geometry = room.geometry.clone()
+    splitWalls(room)
+    wallsBefore = room.geometry.groups.find((g) => g.materialIndex === WALL_MATERIAL)
+    floorMaterial = splitFloor(room)
+  })
+
+  // Dreiecke eines Material-Bereichs: Höhen aller Ecken
+  function heightsOf(materialIndex) {
+    const { groups, index, attributes } = room.geometry
+    const group = groups.find((g) => g.materialIndex === materialIndex)
+    return Array.from(index.array.slice(group.start, group.start + group.count), (k) => attributes.position.getY(k))
+  }
+
+  it('drei Bereiche: Decke (2 Dreiecke oben), Boden (2 Dreiecke unten), Wände unverändert', () => {
+    expect(room.geometry.groups).toHaveLength(3)
+    expect(heightsOf(0)).toHaveLength(6)
+    expect(heightsOf(0).every((y) => y > 2)).toBe(true)
+    expect(heightsOf(FLOOR_MATERIAL)).toHaveLength(6)
+    expect(heightsOf(FLOOR_MATERIAL).every((y) => y < 0.01)).toBe(true)
+    expect(room.geometry.groups.find((g) => g.materialIndex === WALL_MATERIAL)).toEqual(wallsBefore)
+  })
+
+  it('Boden bekommt eine eigene Kopie, die Decke behält das Material aus dem Modell', () => {
+    expect(room.material).toHaveLength(3)
+    expect(room.material[FLOOR_MATERIAL]).toBe(floorMaterial)
+    expect(floorMaterial).not.toBe(room.material[0])
   })
 })
 

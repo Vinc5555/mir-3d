@@ -76,8 +76,9 @@ src/
 │   │   └── ScentCloud.jsx       Duftwolke
 │   └── lib/                     REINE FUNKTIONEN (ohne React, voll testbar)
 │       ├── fitCamera.js         Kamera-Entfernung (rotationsfest)
-│       ├── wallMapping.js       splitWalls, mapWallUVs, mapCenterVideoUVs, cropToAspect
+│       ├── wallMapping.js       splitWalls, splitFloor, mapWallUVs, mapCenterVideoUVs, cropToAspect
 │       ├── screenSurface.js     leere Leinwand: weiß und gelocht, direkt im Shader (ohne Textur)
+│       ├── floorSurface.js      Boden (Linoleum) und Bodenplatte (Teppich), Muster im Shader
 │       ├── hueColors.js         Lichtfarben aus dem Bildrand
 │       ├── motion.js            measureMotion, bestShift (Bildruckeln)
 │       ├── pulse.js             pulseLevel und Ein-/Ausblend-Helfer (damp-Varianten)
@@ -308,6 +309,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 - **VideoTexture bei pausiertem Video:** Die Textur aktualisiert sich nur, während das Video läuft. Standbild und Zurückspulen brauchen ein ausdrückliches `texture.needsUpdate = true` (nach `seeked`), sonst bleiben die Wände schwarz.
 - **Projektionen als Eigenleuchten** (`emissiveMap`, Grundfarbe schwarz, `toneMapped = false`): Bilder und Videos erscheinen wie eine Projektion, unabhängig vom Licht und in exakten Farben. Dasselbe gilt für das Titel-Orange der Hervorhebungen.
 - **Wände per Code aufgeteilt:** Der Raum ist im Modell ein einziges Objekt. Die Wände werden über ihre Flächennormale erkannt und bekommen ein eigenes Material (Groups). Drei UV-Sätze: `uv` (Panorama über alle Wände), `uv1` (Video pro Wand), `uv2` (Video Mitte + Ränder). Gewählt wird per `texture.channel`.
+- **Oberflächen ohne Bilddateien:** Leinwand (`screenSurface.js`), Boden und Bodenplatte (`floorSurface.js`) bekommen ihr Muster direkt im Shader. Wiederholte Bilder bräuchten Bildstufen (Mipmaps), und die machen auf Intel-Grafik Flächen schwarz (siehe Bekannte Fehler). Boden und Platte ändern dabei nur die Grundfarbe: Licht, Raumgefühl und das orange Leuchten wirken unverändert. Feine Körnung blendet aus, sobald ein Bildpunkt größer als ein Korn ist – sonst flimmert sie beim Drehen.
 - **Überblendung als „aus – tauschen – ein“** statt echter Kreuzblende. Eine echte Kreuzblende bräuchte einen eigenen Shader. Bewusst so belassen, bis es anders gewünscht wird.
 - **Kamera fest, Modell dreht sich:** Die Kamera schaut immer aus Richtung (1, ·, 1). Ansichten werden über den Drehteller erzeugt. Dadurch gilt die Einpassung (`fitCamera`) **für jede Drehstellung exakt**, und das Modell wird nie angeschnitten.
 - **Layout per CSS Grid:** Das Modell hat einen eigenen Rasterbereich, Überlappungen mit der Infobox sind ausgeschlossen. Die 3D-Fläche wird nicht per `transform` skaliert, weil das die Größenmessung des Canvas verfälscht.

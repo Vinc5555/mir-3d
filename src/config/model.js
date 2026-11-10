@@ -12,6 +12,7 @@ export const MODEL_PATH = asset('assets/3D_MIR.glb')
 
 export const ROOM_MESH = 'MIR' // Name des Raum-Objekts (Wände, Boden, Decke) in der .glb-Datei
 export const WALL_MATERIAL = 1 // Index des Wand-Materials innerhalb des Raum-Objekts
+export const FLOOR_MATERIAL = 2 // Index des Boden-Materials (Index 0 = Decke, Material aus dem Modell)
 
 // ---------- Hervorheben von Modellteilen (z.B. Lautsprecher) ----------
 // Gruppen von Modellteilen, die per sections.js (Feld highlight) markiert

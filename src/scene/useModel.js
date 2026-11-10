@@ -22,11 +22,12 @@ import { Box3, DoubleSide, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { useStore } from '../store/useStore.js'
 import { HIGHLIGHT_GROUPS, MODEL_PATH, ROOM_MESH } from '../config/model.js'
-import { SPEAKER_COLOR } from '../config/look.js'
+import { FLOOR_SURFACE, PLATE_SURFACE, SPEAKER_COLOR } from '../config/look.js'
 import { EYE_HEIGHT } from '../config/views.js'
 import { outerPoints } from './lib/fitCamera.js'
+import { applyFloorSurface } from './lib/floorSurface.js'
 import { applyScreenSurface } from './lib/screenSurface.js'
-import { splitWalls } from './lib/wallMapping.js'
+import { splitFloor, splitWalls } from './lib/wallMapping.js'
 
 const prepared = new WeakMap() // gltf.scene → aufbereitete Daten
 
@@ -51,6 +52,7 @@ export function useModel() {
 //  - alle Eckpunkte als (Abstand zur Drehachse r, Höhe y) für fitCamera sammeln
 //  - markierbare Teile (HIGHLIGHT_GROUPS) finden und vorbereiten
 //  - Wände des Raums mit eigenem (durchlässig schaltbarem) Material versehen
+//  - Boden (Linoleum) und Bodenplatte (Teppich) mit Oberfläche versehen
 function prepareModel(scene) {
   const model = scene.clone()
   model.updateMatrixWorld(true)
@@ -71,6 +73,8 @@ function prepareModel(scene) {
       room = child
       wallMaterial = splitWalls(child)
       applyScreenSurface(wallMaterial)
+      // Boden als Linoleum; die Decke behält das Material aus dem Modell
+      applyFloorSurface(splitFloor(child), FLOOR_SURFACE)
     }
 
     // Markierbares Teil? Alle Teile des Modells teilen sich EIN Material –
@@ -84,6 +88,9 @@ function prepareModel(scene) {
         child.material.color.copy(SPEAKER_COLOR)
         child.material.metalness = 0
       }
+      // Bodenplatte in Teppich-Optik – vor baseColor unten, damit das Leuchten
+      // (Highlights) von dieser Farbe aus ein- und ausblendet
+      if (group === 'floor') applyFloorSurface(child.material, PLATE_SURFACE)
       parts.set(child, {
         group,
         material: child.material,

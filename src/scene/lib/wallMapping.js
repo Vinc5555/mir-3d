@@ -1,10 +1,10 @@
 // =============================================================================
-// wallMapping.js – Wände des Raums aufteilen und Bildkoordinaten (UV) setzen.
+// wallMapping.js – Wände und Boden des Raums aufteilen, Bildkoordinaten (UV) setzen.
 // Reine Rechenfunktionen ohne React (getestet in tests/unit).
 // =============================================================================
 
 import { BufferAttribute, MathUtils, Vector3 } from 'three'
-import { WALL_MATERIAL } from '../../config/model.js'
+import { FLOOR_MATERIAL, WALL_MATERIAL } from '../../config/model.js'
 
 // Ist das Bild höher als die Leinwand, wird oben/unten abgeschnitten. Welcher Teil
 // bleibt? 0 = unterer Bildrand, 0.5 = Mitte, 1 = oberer Bildrand
@@ -42,6 +42,37 @@ export function splitWalls(mesh) {
   mesh.geometry = geometry
   mesh.material = [mesh.material, wallMaterial]
   return wallMaterial
+}
+
+// Nach splitWalls: Den Bereich Boden/Decke (Material 0) weiter teilen, damit der Boden
+// ein eigenes Material bekommt und die Decke unverändert bleibt. Erkannt wird der Boden
+// an der Höhe: Alle Ecken liegen in der unteren Hälfte des Raums. (Die Flächennormale
+// taugt hier nicht – ob sie nach oben oder unten zeigt, hängt von der Modellierung ab.)
+// Rückgabe: das neue Boden-Material (Kopie des Modell-Materials) an Index FLOOR_MATERIAL.
+export function splitFloor(mesh) {
+  const { geometry } = mesh
+  geometry.computeBoundingBox()
+  const middle = (geometry.boundingBox.min.y + geometry.boundingBox.max.y) / 2
+  const solid = geometry.groups.find((group) => group.materialIndex === 0)
+  const pos = geometry.attributes.position
+  const index = geometry.index.array
+  const ceiling = [], floor = []
+  for (let i = solid.start; i < solid.start + solid.count; i += 3) {
+    const corners = [index[i], index[i + 1], index[i + 2]]
+    ;(corners.every((k) => pos.getY(k) < middle) ? floor : ceiling).push(...corners)
+  }
+  // Bereich in derselben Länge neu belegen: erst Decke, dann Boden
+  index.set([...ceiling, ...floor], solid.start)
+  geometry.index.needsUpdate = true
+  const others = geometry.groups.filter((group) => group !== solid)
+  geometry.clearGroups()
+  geometry.addGroup(solid.start, ceiling.length, 0)
+  geometry.addGroup(solid.start + ceiling.length, floor.length, FLOOR_MATERIAL)
+  for (const group of others) geometry.addGroup(group.start, group.count, group.materialIndex)
+
+  const floorMaterial = mesh.material[0].clone()
+  mesh.material[FLOOR_MATERIAL] = floorMaterial
+  return floorMaterial
 }
 
 // Bildkoordinaten (UV) der Wände so setzen, als wären die drei Wände zu einem
