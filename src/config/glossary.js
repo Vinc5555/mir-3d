@@ -18,7 +18,14 @@
 //   details  – weitere Angaben mit frei gewählter, fett gedruckter Bezeichnung
 //              (optional), z.B. [{ label: 'Einsatzbereich', text: '…' }]
 //              → „Einsatzbereich: …“. So hat jeder Begriff seine passenden Kategorien.
+//   image    – Foto oben im Popup (optional): { src: asset('assets/glossary/….webp'),
+//              alt: 'kurze Bildbeschreibung für Screenreader' }. Datei in
+//              public/assets/glossary/ ablegen, als WebP, etwa 1200–1600 px breit.
+//              Fehlt die Datei, erscheint das Popup ohne Bild (Hinweis in der Konsole).
+//              Quelle und Lizenz in public/CREDITS.md eintragen.
 // =============================================================================
+
+import { asset } from './assets.js'
 
 export const GLOSSARY = {
   reaper: {
@@ -39,6 +46,19 @@ export const GLOSSARY = {
     details: [
       { label: 'Format', text: 'Ambisonics 1st Order, wahlweise auch Stereo oder binaural.' },
       { label: 'Einsatzbereich', text: 'Raumklang-Aufnahmen vor Ort, z. B. für VR-Videos und 360°-Inhalte.' },
+    ],
+  },
+
+  'blackmagic ursa mini 12k': {
+    title: 'Blackmagic URSA Mini Pro 12K',
+    image: {
+      src: asset('assets/glossary/blackmagic-ursa.webp'),
+      alt: 'Die Kamera mit Fisheye-Objektiv, daneben auf einem Stativ bei einer Aufnahme im Wald',
+    },
+    text: ['ist eine digitale Filmkamera von Blackmagic Design mit einem Bildsensor in 12K-Auflösung.'],
+    details: [
+      { label: 'Objektiv', text: 'Fisheye – erfasst einen sehr weiten Bildwinkel für die 270°-Leinwand.' },
+      { label: 'Einsatzbereich', text: 'Aufnahmen realer Umgebungen, die im MIR als Panorama projiziert werden.' },
     ],
   },
 }

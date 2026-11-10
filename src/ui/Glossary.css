@@ -50,6 +50,20 @@
   text-align: center;
   font-size: clamp(0.95rem, 1.2vw, 1.15rem);
 }
+/* Mit Foto etwas breiter, damit das Bild nicht zu klein wird */
+.glossary-popup.with-image {
+  max-width: 44rem;
+}
+/* Foto oben: volle Breite, Höhe begrenzt, damit das Popup auch auf
+   niedrigen Fenstern in den 3D-Bereich passt */
+.glossary-image {
+  display: block;
+  width: 100%;
+  max-height: 40vh;
+  object-fit: contain;
+  margin-bottom: 1.25rem;
+  border-radius: 10px;
+}
 .glossary-popup h2 {
   color: var(--orange);
   font-size: 1.3em;

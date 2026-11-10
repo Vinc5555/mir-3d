@@ -37,6 +37,12 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 |---|---|---|---|---|---|
 | `3D_MIR.glb` | Modell des Raums (Wände, Lautsprecher, Beamer, Bodenplatte) | **UNGEKLÄRT** – vermutlich eigene Erstellung im Projekt (Blender-Dateien `3D_MIR*.blend` liegen in `3D_MIR/`) | eigene Erstellung? | **UNGEKLÄRT** (bei eigener Erstellung: Rechte bei HTW/Ersteller) | bitte bestätigen |
 
+## Fotos in den Erklär-Popups (`public/assets/glossary/`)
+
+| Datei | Motiv | Urheber | Quelle | Lizenz | Status |
+|---|---|---|---|---|---|
+| `blackmagic-ursa.webp` | Doppelbild: Kamera mit Fisheye-Objektiv; Kamera auf Stativ bei einer Aufnahme im Wald | Projekt (eigene Aufnahme) | eigene Aufnahme | Rechte beim Projekt | geklärt – Datei muss noch abgelegt werden |
+
 ## Sonstiges
 
 | Datei | Inhalt | Quelle | Lizenz | Status |

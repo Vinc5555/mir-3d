@@ -8,6 +8,8 @@
 // Welcher Begriff offen ist, steht im Store (glossaryTerm).
 // =============================================================================
 
+import { useEffect } from 'react'
+import { GLOSSARY } from '../config/glossary.js'
 import { useStore } from '../store/useStore.js'
 import { GLOSSARY_POPUP_ID } from './GlossaryPopup.jsx'
 import { splitGlossaryText } from './glossaryText.js'
@@ -19,6 +21,13 @@ export default function GlossaryText({ text }) {
 }
 
 function GlossaryTerm({ term, label }) {
+  // Foto des Popups schon laden, sobald der Begriff im Text steht – sonst wäre das
+  // Popup beim ersten Hovern kurz ohne Bild. Der Browser behält es im Zwischenspeicher.
+  const imageSrc = GLOSSARY[term].image?.src
+  useEffect(() => {
+    if (imageSrc) new Image().src = imageSrc
+  }, [imageSrc])
+
   const open = useStore((s) => s.glossaryTerm === term)
   const openGlossary = useStore((s) => s.openGlossary)
   const closeGlossary = useStore((s) => s.closeGlossary)

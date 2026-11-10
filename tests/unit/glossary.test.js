@@ -46,7 +46,11 @@ describe('GLOSSARY', () => {
   it('nur bekannte Felder; details mit Bezeichnung und Text, Bezeichnungen je Eintrag eindeutig', () => {
     for (const [name, entry] of Object.entries(GLOSSARY)) {
       for (const field of Object.keys(entry)) {
-        expect(['title', 'fullName', 'text', 'details'], `${name}: unbekanntes Feld ${field}`).toContain(field)
+        expect(['title', 'fullName', 'text', 'details', 'image'], `${name}: unbekanntes Feld ${field}`).toContain(field)
+      }
+      if (entry.image) {
+        expect(entry.image.src, `${name}: Bild nicht in assets/glossary/`).toMatch(/assets\/glossary\/[^/]+\.(webp|avif)$/)
+        expect(entry.image.alt, `${name}: Bild ohne Beschreibung (alt)`).toBeTruthy()
       }
       const labels = (entry.details ?? []).map((detail) => {
         expect(typeof detail.label, `${name}: details ohne label`).toBe('string')

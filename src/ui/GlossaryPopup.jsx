@@ -15,7 +15,7 @@
 // Begriff, Abschnittswechsel (Store).
 // =============================================================================
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { GLOSSARY } from '../config/glossary.js'
 import { useStore } from '../store/useStore.js'
 import './Glossary.css'
@@ -44,7 +44,8 @@ export default function GlossaryPopup() {
   return (
     // key: Wechsel zu einem anderen Begriff startet das Einblenden neu
     <div className="glossary-backdrop" key={term}>
-      <div className="glossary-popup" id={GLOSSARY_POPUP_ID} role="tooltip">
+      <div className={`glossary-popup${entry.image ? ' with-image' : ''}`} id={GLOSSARY_POPUP_ID} role="tooltip">
+        {entry.image && <GlossaryImage image={entry.image} />}
         <h2>{entry.title}</h2>
         {entry.fullName && <p className="glossary-full-name">({entry.fullName})</p>}
         {entry.text.map((paragraph, i) => (
@@ -58,4 +59,16 @@ export default function GlossaryPopup() {
       </div>
     </div>
   )
+}
+
+// Foto oben im Popup. Fehlt die Datei, verschwindet nur das Bild – die Erklärung
+// bleibt lesbar; der Pfad steht in der Konsole, damit der Fehler auffällt.
+function GlossaryImage({ image }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return null
+  const onError = () => {
+    console.error(`Bild im Erklär-Popup nicht gefunden: ${image.src} (Datei in public/assets/glossary/ ablegen)`)
+    setFailed(true)
+  }
+  return <img className="glossary-image" src={image.src} alt={image.alt} onError={onError} />
 }

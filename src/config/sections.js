@@ -81,7 +81,7 @@ export const sections = [
     walkIn: true,
     hueLights: true,
     info: ['Drei 4k-Kurzdistanzbeamer projizieren die Umgebungen auf eine 270° Leinwandfläche.',
-          'Zur Erstellung der visuellen Inhalte werden Umgebungen digital über Unreal Engine erstellt, oder auch Real-World-Szenarien mittels einer Blackmagic Ursa Mini 12k Kamera mit Fisheye-Objektiv aufgenommen und mit Davinci Resolve entsprechend aufbereitet',
+          'Zur Erstellung der visuellen Inhalte werden Umgebungen digital über Unreal Engine erstellt, oder auch Real-World-Szenarien mittels einer [[Blackmagic Ursa Mini 12k]] Kamera mit Fisheye-Objektiv aufgenommen und mit Davinci Resolve entsprechend aufbereitet',
     ],
   },
   {
