@@ -8,7 +8,7 @@
   --box-bg: #e6e6e6;
   --box-bg-soft: rgb(230 230 230 / 0.8); /* wie --box-bg, Hintergrund scheint leicht durch */
 
-  --sans: 'Noto Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Roboto', system-ui, 'Segoe UI', sans-serif;
 
   font: 16px/1.5 var(--sans);
   color: var(--text);

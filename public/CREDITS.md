@@ -42,4 +42,4 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 | Datei | Inhalt | Quelle | Lizenz | Status |
 |---|---|---|---|---|
 | `favicon.svg` | Vite-Logo (Platzhalter aus der Projektvorlage) | Vite (https://vite.dev) | MIT; Logo ist eine Marke des Vite-Projekts | **sollte durch ein eigenes Icon ersetzt werden** |
-| Schrift Noto Sans (im Build, nicht in `public/`) | Seiten-Schrift, Schnitte 400/600/700 | Google, über das npm-Paket `@fontsource/noto-sans` | SIL Open Font License 1.1 | geklärt |
+| Schrift Roboto (im Build, nicht in `public/`) | Seiten-Schrift, Schnitte 400/600/700 | Google, über das npm-Paket `@fontsource/roboto` | SIL Open Font License 1.1 | geklärt |
