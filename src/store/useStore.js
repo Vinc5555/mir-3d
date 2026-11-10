@@ -45,7 +45,15 @@ export const useStore = create((set, get) => ({
     set((s) => {
       const sectionIndex = Math.min(sections.length - 1, Math.max(0, index))
       if (sectionIndex === s.sectionIndex) return {}
-      return { sectionIndex, videoSection: null, rumbling: false, sequence: null, sequenceView: EMPTY_VIEW, mediaErrors: [] }
+      return {
+        sectionIndex,
+        videoSection: null,
+        rumbling: false,
+        sequence: null,
+        sequenceView: EMPTY_VIEW,
+        mediaErrors: [],
+        glossaryTerm: null,
+      }
     }),
   // Einen Abschnitt vor (1) oder zurück (-1) – Mausrad, Pfeiltasten, Wischen
   stepSection: (direction) => get().goToSection(get().sectionIndex + direction),
@@ -60,6 +68,15 @@ export const useStore = create((set, get) => ({
   enterRoom: (mode = 'free') => set((s) => ({ immersiveMode: s.immersiveMode ?? mode })),
   // Raum verlassen (Esc, Verlust des Pointer Locks, Ende einer Abfolge)
   exitRoom: () => set({ immersiveMode: null }),
+
+  // --- Erklärung eines Fachbegriffs (Popup, siehe config/glossary.js) ----------
+  // Schlüssel des offenen Begriffs (z.B. 'reaper') oder null. Hier im Store, damit
+  // immer nur ein Popup offen ist und der Abschnittswechsel es schließt.
+  glossaryTerm: null,
+  openGlossary: (glossaryTerm) => set({ glossaryTerm }),
+  // term angegeben: nur schließen, wenn genau dieser Begriff offen ist (Verlassen
+  // eines Worts schließt nicht das Popup eines anderen)
+  closeGlossary: (term) => set((s) => (term === undefined || s.glossaryTerm === term ? { glossaryTerm: null } : {})),
 
   // --- Surround-Einspielung (Abschnitt "Soundsystem") -----------------------
   // Ablauf, gemeldet von der 3D-Szene: 'idle' (nicht aktiv), 'waiting' (Kamera fährt

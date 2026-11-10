@@ -41,6 +41,7 @@ src/
 │   ├── model.js                 alles, was vom 3D-Modell abhängt: Objektnamen (ROOM_MESH),
 │   │                            Teilgruppen (HIGHLIGHT_GROUPS), Raumrichtung/offene Seite
 │   ├── backgrounds.js           Seitenhintergrund (Standard + Backups über ?bg= in der Adresse)
+│   ├── glossary.js              Erklärungen zu Fachbegriffen, im Text markiert mit [[…]]
 │   └── look.js                  Farben und Effektwerte, die mehrere Komponenten teilen
 │                                (Orange, Hover-Orange, Pulsdauer/-anzahl)
 │
@@ -95,6 +96,10 @@ src/
 │   ├── SceneControls.jsx        Bedienleiste (Hue, Szene, Video, Duft)
 │   ├── Thermometer.jsx
 │   ├── PageBackground.jsx       Hintergrundbild der Seite (Standbild hinter allen Inhalten)
+│   ├── GlossaryText.jsx         Text mit hervorgehobenen Fachbegriffen ([[…]] → Button)
+│   ├── GlossaryPopup.jsx        Erklär-Popup über dem 3D-Bereich (Modell leicht unscharf)
+│   ├── glossaryText.js          zerlegt Text in normale Stücke und Begriffe (testbar)
+│   ├── Glossary.css             Aussehen von Begriff und Popup
 │   └── Hints.jsx                Surround-, Scroll- und Esc-Hinweise
 │
 ├── icons/                       SVG-Icons als Komponenten (Maus, Szene, Play/Pause, Duft)
@@ -162,6 +167,7 @@ Alle liegen unter `src/scene/`. Wer pro Bild etwas tut, hat **sein eigenes `useF
 | **Surround** | `surround: { status: 'idle' \| 'waiting' \| 'blocked' \| 'loading' \| 'playing' \| 'done', progress, weights }` | Surround-Timeline | Highlights (Leuchten), Speakers (Klick-Sperre), UI (Hinweise) |
 | **Video** | `video: { status: 'idle' \| 'playing' \| 'paused', rumbling }`, `rumble` (0…1, pro Bild) | Bedienleiste (Play/Pause), Video-Timeline (`rumbling`, Ende), VideoAnalyzer (`rumble`) | Plate, Turntable, CameraRig (Zittern), Highlights, UI (Play-Symbol) |
 | **Abfolge** | `sequence`, `sequenceView` (aktueller Übergang: wovon wohin), `sequenceMix` (Fortschritt 0…1, gemeinsam für alle) | Video-Timeline (Schritte nach dem Video) | Screens, ScreenBlend, Climate, UI (Thermometer) |
+| **Fachbegriff** | `glossaryTerm` (Schlüssel aus `config/glossary.js` oder null) | GlossaryText (`openGlossary`/`closeGlossary`), GlossaryPopup (Esc, Tippen daneben), `goToSection` (zurücksetzen) | GlossaryText, GlossaryPopup |
 | **Ton** | `audioUnlocked` | `audio/audioContext.js` (erste Nutzeraktion) | Surround-Timeline (blockiert → wartet) |
 
 **Abschnittswechsel als eine Aktion:** `goToSection(i)` setzt den Index **und** setzt alles Abschnittsbezogene zurück: Video-Status, Abfolge, Surround, Hover, `highlightStartedAt`. Heute geschieht das verteilt (Abschnitts-ids in `videoSection`, `sequence.section`, mehrere Effekte). Künftig steht es an einer Stelle.
@@ -316,6 +322,7 @@ Prinzip: **erst das Fundament, dann die unabhängigsten Teile, zuletzt das Zentr
 - **GSAP für Abläufe:** eine Uhr, Pausieren, sauberes Abbrechen (`gsap.context`), eigene Ease-Kurven. Damit bleiben die bisherigen Bewegungen exakt erhalten.
 - **Lint-Regeln nicht mehr umgehen:** Das pro Bild veränderte Three.js-Objekt ist in React Three Fiber der vorgesehene Weg. Die Regel `react-hooks/immutability` wird deshalb **für `src/scene/**` gezielt und kommentiert** in `eslint.config.js` angepasst, statt Code nur zu verschieben.
 - **Modellabhängigkeit gebündelt:** Alle Objektnamen und Annahmen über das Modell (Namen, offene Seite, Drehung) stehen in `config/model.js`. Ein späteres „Lautsprecher-Layout per Konfiguration“ setzt genau dort an. Das ist nicht Teil dieses Umbaus.
+- **Fachbegriff-Popup ohne Timer:** Hovern öffnet sofort (Store), sichtbar wird das Popup erst nach einer CSS-Verzögerung (`animation-delay`). Wer nur kurz über das Wort fährt, sieht nichts – und es bleibt kein Timer übrig, der beim Abschnittswechsel aufgeräumt werden müsste. Das Popup fängt keine Maus ab (`pointer-events: none`), sonst würde es beim Erscheinen das Hovern beenden. Die Unschärfe (`backdrop-filter`) wirkt nur auf den 3D-Bereich; auf schwacher Grafik kann sie Leistung kosten, solange das Popup offen ist.
 - **Keine externen Ressourcen, Pfade über `asset()`:** Datenschutz (Schrift lokal) und Hosting in Unterordnern (`base` in `vite.config.js`).
 
 ### Offen bzw. bewusst nicht Teil des Umbaus

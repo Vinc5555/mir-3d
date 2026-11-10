@@ -37,6 +37,8 @@
 //   label  – nur bei 'text': oranges Stichwort vor dem Fließtext
 //   text   – nur bei 'text': der Fließtext; ein Text oder eine Liste von Absätzen
 //   info   – nur bei 'info': Liste von Absätzen für die Info-Box
+//   In text und info lassen sich Fachbegriffe mit [[…]] markieren, z.B. [[Reaper]]:
+//   Beim Hovern erklärt ein Popup den Begriff (Erklärungen in config/glossary.js).
 // =============================================================================
 
 export const sections = [
@@ -66,7 +68,7 @@ export const sections = [
     highlight: 'speaker',
     surround: true,
     info: ['Ein 16-Kanal-Audiosystem sorgt im Ambisonics 3rd-Order Format für räumliche Klangdarstellung.',
-          'Zur Erstellung des Audios wird die DAW Reaper genutzt.',
+          'Zur Erstellung des Audios wird die DAW [[Reaper]] genutzt.',
     ],
   },
   {

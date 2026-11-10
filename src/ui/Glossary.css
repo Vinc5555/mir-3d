@@ -1,0 +1,78 @@
+/* =============================================================================
+   Glossary.css – hervorgehobene Fachbegriffe und ihr Erklär-Popup
+   (GlossaryText.jsx, GlossaryPopup.jsx). Eigene Datei, damit App.css nicht weiter wächst.
+   ============================================================================= */
+
+/* Begriff im Text: wie ein Wort, nur orange hinterlegt und unterstrichen */
+.glossary-term {
+  font: inherit;
+  color: inherit;
+  padding: 0 0.15em;
+  border: 0;
+  border-radius: 3px;
+  background: var(--orange-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: help;
+}
+.glossary-term[aria-expanded='true'],
+.glossary-term:hover {
+  background: var(--orange);
+}
+.glossary-term:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+
+/* Schleier über dem 3D-Bereich: Modell dahinter leicht unscharf.
+   Erscheint erst nach --glossary-delay (siehe GlossaryPopup.jsx: kein Timer). */
+.glossary-backdrop {
+  --glossary-delay: 0.3s;
+  position: absolute;
+  inset: 0;
+  z-index: 3; /* über Ladeanzeige, Thermometer und Meldungen */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  animation: glossary-in 0.25s ease var(--glossary-delay) both;
+}
+
+/* Erklärung: grauer Kasten wie in der Skizze, leicht durchsichtig */
+.glossary-popup {
+  max-width: 34rem;
+  padding: 1.75rem 2rem;
+  border-radius: 18px;
+  background: var(--box-bg-soft);
+  border: 2px solid var(--orange-soft);
+  text-align: center;
+  font-size: clamp(0.95rem, 1.2vw, 1.15rem);
+}
+.glossary-popup h2 {
+  color: var(--orange);
+  font-size: 1.3em;
+  font-weight: 700;
+}
+.glossary-full-name {
+  color: var(--muted);
+}
+.glossary-popup p + p {
+  margin-top: 0.9rem;
+}
+
+@keyframes glossary-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glossary-backdrop {
+    animation-duration: 0s;
+  }
+}

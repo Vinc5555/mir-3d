@@ -6,7 +6,10 @@
 //
 // { section } in den Klammern ist "Destructuring": Die Komponente bekommt
 // ein Objekt mit Eigenschaften (props) und wir holen uns direkt section heraus.
+// Fachbegriffe in [[…]] werden hervorgehoben und erklärt (GlossaryText).
 // -----------------------------------------------------------------------------
+import GlossaryText from './GlossaryText.jsx'
+
 export default function SectionContent({ section }) {
   if (section.layout === 'text') {
     // text darf ein einzelner Text oder eine Liste von Absätzen sein;
@@ -21,7 +24,7 @@ export default function SectionContent({ section }) {
                 <span className="description-label">{section.label}</span> –{' '}
               </>
             )}
-            {paragraph}
+            <GlossaryText text={paragraph} />
           </p>
         ))}
       </div>
@@ -35,7 +38,9 @@ export default function SectionContent({ section }) {
         {/* .map() erzeugt für jeden Eintrag im info-Array einen eigenen Absatz.
             React braucht dabei einen eindeutigen "key" pro Element. */}
         {section.info.map((line, i) => (
-          <p key={i}>{line}</p>
+          <p key={i}>
+            <GlossaryText text={line} />
+          </p>
         ))}
       </aside>
     )

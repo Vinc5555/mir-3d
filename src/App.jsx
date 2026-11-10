@@ -19,6 +19,7 @@ import LoadingIndicator from './ui/LoadingIndicator.jsx'
 import PageBackground from './ui/PageBackground.jsx'
 import SceneErrorBoundary from './ui/SceneErrorBoundary.jsx'
 import ContextLostMessage from './ui/ContextLostMessage.jsx'
+import GlossaryPopup from './ui/GlossaryPopup.jsx'
 import SectionNav from './ui/SectionNav.jsx'
 import SceneControls from './ui/SceneControls.jsx'
 import ScrollHint from './ui/ScrollHint.jsx'
@@ -81,6 +82,9 @@ export default function App() {
 
         {/* Thermometer während der Abfolge (erscheint mit dem ersten Temperaturwert) */}
         {thermometerOn && <Thermometer />}
+
+        {/* Erklärung eines Fachbegriffs aus dem Text (über dem Modell, Modell leicht unscharf) */}
+        <GlossaryPopup />
       </div>
 
       {/* Zeile unter dem Modell (eigener Rasterbereich, überdeckt das Modell nie):
