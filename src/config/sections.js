@@ -68,7 +68,7 @@ export const sections = [
     highlight: 'speaker',
     surround: true,
     info: ['Ein 16-Kanal-Audiosystem sorgt im Ambisonics 3rd-Order Format für räumliche Klangdarstellung.',
-          'Zur Erstellung des Audios wird die DAW [[Reaper]] genutzt.',
+          'Audiospuren werden syntetisch erstellt oder vor Ort mittels Ambisonics-Mikrofonen wie bspw. dem [[Zoom H3-VR]] aufgenommen. Zur Spatialisation und Soundmapping des Audios wird die DAW [[Reaper]] genutzt.',
     ],
   },
   {
