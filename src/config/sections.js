@@ -65,7 +65,9 @@ export const sections = [
     transparentWalls: true,
     highlight: 'speaker',
     surround: true,
-    info: ['Ein 16-Kanal-Audiosystem sorgt im Ambisonics 3rd-Order Format für räumliche Klangdarstellung.'],
+    info: ['Ein 16-Kanal-Audiosystem sorgt im Ambisonics 3rd-Order Format für räumliche Klangdarstellung.',
+          'Zur Erstellung des Audios wird die DAW Reaper genutzt.',
+    ],
   },
   {
     id: 'visuell',
@@ -76,7 +78,9 @@ export const sections = [
     projections: ['forest', 'beach'],
     walkIn: true,
     hueLights: true,
-    info: ['Drei 4k-Kurzdistanzbeamer projizieren die Umgebungen auf eine 270° Leinwandfläche.'],
+    info: ['Drei 4k-Kurzdistanzbeamer projizieren die Umgebungen auf eine 270° Leinwandfläche.',
+          'Zur Erstellung der visuellen Inhalte werden Umgebungen digital über Unreal Engine erstellt, oder auch Real-World-Szenarien mittels einer Blackmagic Ursa Mini 12k Kamera mit Fisheye-Objektiv aufgenommen und mit Davinci Resolve entsprechend aufbereitet',
+    ],
   },
   {
     id: 'taktil',
@@ -85,7 +89,7 @@ export const sections = [
     view: 'frontHigh',
     highlight: 'floor',
     projections: ['rocket'], // Video: Bodenplatte vibriert automatisch mit dem Bass
-    info: ['Ob über Vibrationen der eingebauten Bodenplatte oder konfigurierbare Klimaeinstellungen spürt man die Atmosphären hautnah am gesamten Körper.'],
+    info: ['Ob über Vibrationen der eingebauten Bodenplatte, konfigurierbare Klimaeinstellungen oder Windsimulation - die Atmosphären sind hautnah am gesamten Körper spürbar.'],
   },
   {
     id: 'geruch',
@@ -94,6 +98,7 @@ export const sections = [
     view: 'scentview',
     projections: ['lavender'],
     scent: true, // Button "Duft" → Duftwolke im Raum
-    info: ['Bei der Wahrnehmung unserer Umwelt spielt der Geruchssinn eine entscheidende Rolle. Per Smellboard oder weiteren olfaktorischen Devices ist es möglich Atmosphären noch immersiver und intensiver zu erleben.'],
+    info: ['Bei der Wahrnehmung unserer Umwelt spielt der Geruchssinn eine entscheidende Rolle.',
+       'Durch die Geruchsausgabe per Smellboard oder weiteren olfaktorischen Devices lassen sich die Atmosphären noch immersiver und intensiver erleben.'],
   },
 ]
