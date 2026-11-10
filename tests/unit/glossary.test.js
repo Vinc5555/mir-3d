@@ -42,6 +42,21 @@ describe('GLOSSARY', () => {
     }
   })
 
+  // Tippfehler wie usage statt details fielen sonst nicht auf: Das Feld würde still ignoriert
+  it('nur bekannte Felder; details mit Bezeichnung und Text, Bezeichnungen je Eintrag eindeutig', () => {
+    for (const [name, entry] of Object.entries(GLOSSARY)) {
+      for (const field of Object.keys(entry)) {
+        expect(['title', 'fullName', 'text', 'details'], `${name}: unbekanntes Feld ${field}`).toContain(field)
+      }
+      const labels = (entry.details ?? []).map((detail) => {
+        expect(typeof detail.label, `${name}: details ohne label`).toBe('string')
+        expect(typeof detail.text, `${name}: details ohne text`).toBe('string')
+        return detail.label
+      })
+      expect(new Set(labels).size, `${name}: Bezeichnung doppelt`).toBe(labels.length)
+    }
+  })
+
   it('jeder in sections.js markierte Begriff hat eine Erklärung', () => {
     const texts = sections.flatMap((s) => [s.info ?? [], s.text ?? []].flat())
     for (const text of texts) {

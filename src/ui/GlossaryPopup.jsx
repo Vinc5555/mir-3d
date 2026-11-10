@@ -50,11 +50,11 @@ export default function GlossaryPopup() {
         {entry.text.map((paragraph, i) => (
           <p key={i}>{paragraph}</p>
         ))}
-        {entry.usage && (
-          <p>
-            <strong>Einsatzbereich:</strong> {entry.usage}
+        {entry.details?.map((detail) => (
+          <p key={detail.label}>
+            <strong>{detail.label}:</strong> {detail.text}
           </p>
-        )}
+        ))}
       </div>
     </div>
   )
