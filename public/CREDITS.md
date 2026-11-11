@@ -29,7 +29,7 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 |---|---|---|---|---|---|
 | `ElevenLabs_Alert_beep_notification.mp3` | Beep beim Klick auf einen Lautsprecher | **UNGEKLÄRT** – laut Dateiname mit ElevenLabs (KI-Sound-Generator) erzeugt | ElevenLabs | **UNGEKLÄRT** – Nutzungsrechte hängen vom verwendeten ElevenLabs-Tarif ab | **UNGEKLÄRT** |
 | `mir_soundsystem.wav` | Surround-Einspielung „MIR Soundsystem“ | Vincent Weigang (eigene Aufnahme/Produktion?) | eigene Produktion | frei nutzbar | geklärt |
-| `raketenstart.mp3` | Startgeräusch in „taktile Wahrnehmung“ (gekürzt auf 15,5 s) | **UNGEKLÄRT** – Kanal des Videos noch eintragen | YouTube, „Space Shuttle Launch Audio - Sound Effect“ → https://www.youtube.com/watch?v=OMY0Z4Rf8D8 | **UNGEKLÄRT** – Lizenz in der Videobeschreibung prüfen (nur „Creative Commons“ oder ausdrückliche Freigabe erlaubt die Nutzung) | **UNGEKLÄRT** |
+| `raketenstart.mp3` | Startgeräusch in „taktile Wahrnehmung“ (gekürzt auf 15,5 s) | YouTube-Kanal des Videos (siehe Link) | YouTube, „Space Shuttle Launch Audio - Sound Effect“ → https://www.youtube.com/watch?v=OMY0Z4Rf8D8 | Creative Commons 0 (CC0, laut Videobeschreibung; frei nutzbar, Nennung nicht erforderlich) | geklärt (11.11.2026) |
 
 ## 3D-Modell (`public/assets/`)
 
