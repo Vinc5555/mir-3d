@@ -12,7 +12,7 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 | Datei | Motiv | Urheber | Quelle | Lizenz | Status |
 |---|---|---|---|---|---|
 | `forest.webp` | Bergsee mit Wald (Mount Robson, Kanada) | Rafael Peier | Unsplash → https://unsplash.com/photos/9dn1AoztQZU | Unsplash-Lizenz (frei nutzbar, auch kommerziell; Nennung erwünscht, nicht Pflicht) | geklärt (Link geprüft 11.11.2026) |
-| `beach.webp` | Strand | Bernd Dittrich | Unsplash, Foto-ID `e-ldzQ5c4U4` (laut Original-Dateiname) → https://unsplash.com/photos/e-ldzQ5c4U4 | Unsplash-Lizenz | Link noch prüfen |
+| `beach.webp` | Tropischer Strand (El Nido, Philippinen) | Bernd Dittrich | Unsplash → https://unsplash.com/photos/e-ldzQ5c4U4 | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
 | `winter.webp` | Verschneiter Berg in der Sonne (Kappelrodeck) | Bernd Dittrich | Unsplash → https://unsplash.com/photos/SZDb5JnKge0 | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
 | `wueste_an_tran.webp` | Sandwüste (Mũi Né, Vietnam) | An Tran | Unsplash → https://unsplash.com/photos/qWQGk5mdVBU | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
 | `lavender.webp` | Lavendelfeld in der Provence | unbekannt | Google-Bildersuche, Urheber nicht ermittelt | **keine Nutzungsrechte** | **ERSETZEN** – vor einer Veröffentlichung durch ein eigenes, freies oder KI-erzeugtes Bild ersetzen |
@@ -27,7 +27,7 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 
 | Datei | Verwendung | Urheber | Quelle | Lizenz | Status |
 |---|---|---|---|---|---|
-| `ElevenLabs_Alert_beep_notification.mp3` | Beep beim Klick auf einen Lautsprecher | **UNGEKLÄRT** – laut Dateiname mit ElevenLabs (KI-Sound-Generator) erzeugt | ElevenLabs | **UNGEKLÄRT** – Nutzungsrechte hängen vom verwendeten ElevenLabs-Tarif ab | **UNGEKLÄRT** |
+| `ElevenLabs_Alert_beep_notification.mp3` | Beep beim Klick auf einen Lautsprecher | ElevenLabs (KI-Sound-Generator) | ElevenLabs, heruntergeladen mit kostenlosem Konto | Kostenloser Tarif: nach den ElevenLabs-Bedingungen nur nicht-kommerziell und mit Nennung „ElevenLabs“ | **ERSETZEN empfohlen** – z. B. durch einen CC0-Sound (Pixabay); sonst Nennung auf der Seite nötig |
 | `mir_soundsystem.wav` | Surround-Einspielung „MIR Soundsystem“ | Vincent Weigang (eigene Aufnahme/Produktion?) | eigene Produktion | frei nutzbar | geklärt |
 | `raketenstart.mp3` | Startgeräusch in „taktile Wahrnehmung“ (gekürzt auf 15,5 s) | YouTube-Kanal des Videos (siehe Link) | YouTube, „Space Shuttle Launch Audio - Sound Effect“ → https://www.youtube.com/watch?v=OMY0Z4Rf8D8 | Creative Commons 0 (CC0, laut Videobeschreibung; frei nutzbar, Nennung nicht erforderlich) | geklärt (11.11.2026) |
 
