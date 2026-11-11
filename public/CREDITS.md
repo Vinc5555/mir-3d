@@ -11,11 +11,11 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 
 | Datei | Motiv | Urheber | Quelle | Lizenz | Status |
 |---|---|---|---|---|---|
-| `forest.webp` | Bergsee mit Wald | Rafael Peier | Unsplash, Foto-ID `9dn1AoztQZU` (laut Original-Dateiname) → https://unsplash.com/photos/9dn1AoztQZU | Unsplash-Lizenz (frei nutzbar, auch kommerziell; Nennung erwünscht, nicht Pflicht) | Link noch prüfen |
+| `forest.webp` | Bergsee mit Wald (Mount Robson, Kanada) | Rafael Peier | Unsplash → https://unsplash.com/photos/9dn1AoztQZU | Unsplash-Lizenz (frei nutzbar, auch kommerziell; Nennung erwünscht, nicht Pflicht) | geklärt (Link geprüft 11.11.2026) |
 | `beach.webp` | Strand | Bernd Dittrich | Unsplash, Foto-ID `e-ldzQ5c4U4` (laut Original-Dateiname) → https://unsplash.com/photos/e-ldzQ5c4U4 | Unsplash-Lizenz | Link noch prüfen |
-| `winter.webp` | Winterwald | Bernd Dittrich (laut Dateiname) | **UNGEKLÄRT** – vermutlich Unsplash, Link fehlt | **UNGEKLÄRT** | **UNGEKLÄRT** |
-| `wueste_an_tran.webp` | Wüste | An Tran (laut Dateiname) | **UNGEKLÄRT** – vermutlich Unsplash, Link fehlt | **UNGEKLÄRT** | **UNGEKLÄRT** |
-| `lavender.webp` | Lavendelfeld in der Provence | **UNGEKLÄRT** | **UNGEKLÄRT** (Original hieß `lavendel-in-der-provence-frankreich.jpg`, war tatsächlich WebP) | **UNGEKLÄRT** | **UNGEKLÄRT** |
+| `winter.webp` | Verschneiter Berg in der Sonne (Kappelrodeck) | Bernd Dittrich | Unsplash → https://unsplash.com/photos/SZDb5JnKge0 | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
+| `wueste_an_tran.webp` | Sandwüste (Mũi Né, Vietnam) | An Tran | Unsplash → https://unsplash.com/photos/qWQGk5mdVBU | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
+| `lavender.webp` | Lavendelfeld in der Provence | unbekannt | Google-Bildersuche, Urheber nicht ermittelt | **keine Nutzungsrechte** | **ERSETZEN** – vor einer Veröffentlichung durch ein eigenes, freies oder KI-erzeugtes Bild ersetzen |
 
 ## Video (`public/videos/`)
 
@@ -28,14 +28,14 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 | Datei | Verwendung | Urheber | Quelle | Lizenz | Status |
 |---|---|---|---|---|---|
 | `ElevenLabs_Alert_beep_notification.mp3` | Beep beim Klick auf einen Lautsprecher | **UNGEKLÄRT** – laut Dateiname mit ElevenLabs (KI-Sound-Generator) erzeugt | ElevenLabs | **UNGEKLÄRT** – Nutzungsrechte hängen vom verwendeten ElevenLabs-Tarif ab | **UNGEKLÄRT** |
-| `mir_soundsystem.wav` | Surround-Einspielung „MIR Soundsystem“ | **UNGEKLÄRT** (eigene Aufnahme/Produktion?) | **UNGEKLÄRT** | **UNGEKLÄRT** | **UNGEKLÄRT** |
-| `raketenstart.mp3` | Startgeräusch in „taktile Wahrnehmung“ (gekürzt auf 15,5 s) | **UNGEKLÄRT** | **UNGEKLÄRT** | **UNGEKLÄRT** | **UNGEKLÄRT** |
+| `mir_soundsystem.wav` | Surround-Einspielung „MIR Soundsystem“ | Vincent Weigang (eigene Aufnahme/Produktion?) | eigene Produktion | frei nutzbar | geklärt |
+| `raketenstart.mp3` | Startgeräusch in „taktile Wahrnehmung“ (gekürzt auf 15,5 s) | **UNGEKLÄRT** – Kanal des Videos noch eintragen | YouTube, „Space Shuttle Launch Audio - Sound Effect“ → https://www.youtube.com/watch?v=OMY0Z4Rf8D8 | **UNGEKLÄRT** – Lizenz in der Videobeschreibung prüfen (nur „Creative Commons“ oder ausdrückliche Freigabe erlaubt die Nutzung) | **UNGEKLÄRT** |
 
 ## 3D-Modell (`public/assets/`)
 
 | Datei | Inhalt | Urheber | Quelle | Lizenz | Status |
 |---|---|---|---|---|---|
-| `3D_MIR.glb` | Modell des Raums (Wände, Lautsprecher, Beamer, Bodenplatte) | **UNGEKLÄRT** – vermutlich eigene Erstellung im Projekt (Blender-Dateien `3D_MIR*.blend` liegen in `3D_MIR/`) | eigene Erstellung? | **UNGEKLÄRT** (bei eigener Erstellung: Rechte bei HTW/Ersteller) | bitte bestätigen |
+| `3D_MIR.glb` | Modell des Raums (Wände, Lautsprecher, Beamer, Bodenplatte) | Vincent Weigang | eigene Erstellung|Rechte bei HTW/Ersteller | geklärt |
 
 ## Fotos in den Erklär-Popups (`public/assets/glossary/`)
 
