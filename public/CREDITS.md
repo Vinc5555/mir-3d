@@ -16,7 +16,15 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 | `winter.webp` | Verschneiter Berg in der Sonne (Kappelrodeck) | Bernd Dittrich | Unsplash → https://unsplash.com/photos/SZDb5JnKge0 | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
 | `wueste_an_tran.webp` | Sandwüste (Mũi Né, Vietnam) | An Tran | Unsplash → https://unsplash.com/photos/qWQGk5mdVBU | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
 | `lavender.webp` | Lavendelfeld in der Provence | unbekannt | Google-Bildersuche, Urheber nicht ermittelt | **keine Nutzungsrechte** | **ERSETZEN** – wird nicht mehr angezeigt (ersetzt durch `lavendelfeld_ki.webp`); Datei vor einer Veröffentlichung löschen |
-| `lavendelfeld_ki.webp` | Lavendelfeld in der Provence mit Steinhaus (Mittag) | KI-generiert mit Google Gemini (Prompt: Projekt) | eigene Erzeugung; Original `3D_MIR/scenes/Lavendelfeld_KI.jpg` | Nutzung nach den Gemini-Nutzungsbedingungen erlaubt | geklärt |
+| `lavendelfeld_ki.webp` | Lavendelfeld in der Provence mit Steinhaus (Mittag) | KI-generiert mit Google Gemini (Prompt siehe unten) | eigene Erzeugung; Original `3D_MIR/scenes/Lavendelfeld_KI.jpg` | Nutzung nach den Gemini-Nutzungsbedingungen erlaubt | geklärt |
+
+### Prompt für `lavendelfeld_ki.webp`
+
+Erzeugt mit Google Gemini (Nano Banana), 21:9, Ergebnis 1584 × 672 px (11.11.2026):
+
+```
+A wide 21:9 panoramic landscape photograph of a lavender field in Provence, France, at midday in high summer. Long, perfectly straight rows of vivid purple lavender run from the foreground toward a single vanishing point in the exact center of the image. In the far distance, slightly right of center, stands an old stone farmhouse with a terracotta roof and a few tall cypress trees, with soft rolling hills along the horizon. The horizon sits just below the middle of the frame. The upper part of the image is a clear, deep blue summer sky with a few small white clouds. Bright, natural sunlight, crisp details, realistic colors, shot at eye level with a natural, undistorted perspective. The left and right edges show only lavender rows and sky, with nothing important cut off. This image will be projected across three walls of a room, so it should feel calm, wide and immersive. No people, no text, no watermark, no fisheye distortion, no vignette.
+```
 
 ## Video (`public/videos/`)
 
