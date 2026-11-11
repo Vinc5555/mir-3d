@@ -15,7 +15,8 @@ Die unbearbeiteten Originale liegen außerhalb des Projekts in `3D_MIR/scenes/` 
 | `beach.webp` | Tropischer Strand (El Nido, Philippinen) | Bernd Dittrich | Unsplash → https://unsplash.com/photos/e-ldzQ5c4U4 | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
 | `winter.webp` | Verschneiter Berg in der Sonne (Kappelrodeck) | Bernd Dittrich | Unsplash → https://unsplash.com/photos/SZDb5JnKge0 | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
 | `wueste_an_tran.webp` | Sandwüste (Mũi Né, Vietnam) | An Tran | Unsplash → https://unsplash.com/photos/qWQGk5mdVBU | Unsplash-Lizenz | geklärt (Link geprüft 11.11.2026) |
-| `lavender.webp` | Lavendelfeld in der Provence | unbekannt | Google-Bildersuche, Urheber nicht ermittelt | **keine Nutzungsrechte** | **ERSETZEN** – vor einer Veröffentlichung durch ein eigenes, freies oder KI-erzeugtes Bild ersetzen |
+| `lavender.webp` | Lavendelfeld in der Provence | unbekannt | Google-Bildersuche, Urheber nicht ermittelt | **keine Nutzungsrechte** | **ERSETZEN** – wird nicht mehr angezeigt (ersetzt durch `lavendelfeld_ki.webp`); Datei vor einer Veröffentlichung löschen |
+| `lavendelfeld_ki.webp` | Lavendelfeld in der Provence mit Steinhaus (Mittag) | KI-generiert mit Google Gemini (Prompt: Projekt) | eigene Erzeugung; Original `3D_MIR/scenes/Lavendelfeld_KI.jpg` | Nutzung nach den Gemini-Nutzungsbedingungen erlaubt | geklärt |
 
 ## Video (`public/videos/`)
 

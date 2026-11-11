@@ -98,7 +98,7 @@ export const sections = [
     layout: 'info',
     title: 'Geruchsausgabe',
     view: 'scentview',
-    projections: ['lavender'],
+    projections: ['lavenderAi'],
     scent: true, // Button "Duft" → Duftwolke im Raum
     info: ['Bei der Wahrnehmung unserer Umwelt spielt der Geruchssinn eine entscheidende Rolle.',
        'Durch die Geruchsausgabe per Smellboard oder weiteren olfaktorischen Devices lassen sich die Atmosphären noch immersiver und intensiver erleben.'],

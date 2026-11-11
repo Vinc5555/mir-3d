@@ -45,7 +45,8 @@ export const PROJECTIONS = {
   // max. 8192 px breit). Quellen und Lizenzen: public/CREDITS.md
   forest: asset('scenes/forest.webp'), // Bergsee
   beach: asset('scenes/beach.webp'), // Strand
-  lavender: asset('scenes/lavender.webp'), // Lavendelfeld in der Provence (2000 px)
+  lavender: asset('scenes/lavender.webp'), // Lavendelfeld in der Provence (2000 px) – alt, ohne Nutzungsrechte, wird ersetzt
+  lavenderAi: asset('scenes/lavendelfeld_ki.webp'), // Lavendelfeld, KI-generiert mit Gemini (1584 px)
   desert: asset('scenes/wueste_an_tran.webp'), // Wüste
   winter: asset('scenes/winter.webp'), // Winterwald
 
